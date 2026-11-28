@@ -11,7 +11,60 @@ export type ToolCategory =
 
 export type ExecutionMode = 'local' | 'isolated_vm';
 
-export type AgentRuntime = 'builtin' | 'openclaw';
+export type AgentRuntime = 'builtin' | 'openclaw' | 'opencode';
+
+export interface OpenCodeModelOption {
+  id: string;
+  name: string;
+  isFree: boolean;
+}
+
+export interface OpenCodeProbeResult {
+  installed: boolean;
+  binaryPath: string | null;
+  version: string | null;
+  detail: string;
+}
+
+export interface OpenCodeConfig {
+  binaryPath: string;
+  model: string;
+  mode: 'build' | 'plan';
+  cwd: string;
+  requireApproval: boolean;
+}
+
+export interface OpenCodeStatus {
+  status: 'disconnected' | 'connecting' | 'connected' | 'error';
+  binaryPath: string | null;
+  agentVersion: string | null;
+  sessionId: string | null;
+  currentModel: string | null;
+  currentMode: string | null;
+  cwd: string | null;
+  models: OpenCodeModelOption[];
+  error: string | null;
+}
+
+export interface OpenCodeStreamEvent {
+  kind: 'thought_chunk' | 'message_chunk' | 'tool_call' | 'tool_result' | 'usage' | 'status' | 'error';
+  toolCallId?: string | null;
+  title?: string | null;
+  detail?: string | null;
+  ok?: boolean | null;
+  category?: string | null;
+  risk?: RiskLevel | null;
+}
+
+export interface OpenCodePermissionEvent {
+  requestId: string;
+  toolName: string;
+  category: ToolCategory;
+  risk: RiskLevel;
+  summary: string;
+  args: Record<string, unknown>;
+  argsHash: string;
+}
 
 export type RiskLevel = 'low' | 'medium' | 'high';
 

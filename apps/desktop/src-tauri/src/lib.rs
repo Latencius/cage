@@ -1,10 +1,12 @@
 mod mcp;
+mod opencode;
 mod probe;
 mod security;
 mod state;
 mod tools;
 
 use mcp::{McpServerConfig, McpServerStatus, McpToolInfo};
+use opencode::{probe_opencode_cli as run_probe_opencode_cli, OpenCodeConfig, OpenCodeProbeResult, OpenCodeStatus};
 use probe::{
     execute_proxy_http, probe_openclaw, scan_all_local_llms, LocalLlmEndpoint, OpenClawProbeResult,
     ProxyHttpRequest, ProxyHttpResponse,
@@ -12,7 +14,7 @@ use probe::{
 use security::{ApprovalChallenge, ApprovalGrant, AuditEntry, SecurityPolicy, ToolCategory};
 use serde_json::Value;
 use state::AppState;
-use tauri::State;
+use tauri::{AppHandle, State};
 use tools::{run_local_tool, ToolExecResult};
 
 #[tauri::command]
@@ -188,6 +190,71 @@ async fn mcp_call_tool(
         .await
 }
 
+#[tauri::command]
+async fn probe_opencode_cli(binary_path: Option<String>) -> OpenCodeProbeResult {
+    run_probe_opencode_cli(binary_path).await
+}
+
+#[tauri::command]
+async fn opencode_connect(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    config: OpenCodeConfig,
+) -> Result<OpenCodeStatus, String> {
+    state.opencode_manager.connect(app, &state, config).await
+}
+
+#[tauri::command]
+async fn opencode_disconnect(state: State<'_, AppState>) -> Result<OpenCodeStatus, String> {
+    Ok(state.opencode_manager.disconnect().await)
+}
+
+#[tauri::command]
+async fn opencode_status(state: State<'_, AppState>) -> Result<OpenCodeStatus, String> {
+    Ok(state.opencode_manager.get_status().await)
+}
+
+#[tauri::command]
+async fn opencode_set_model(
+    state: State<'_, AppState>,
+    model_id: String,
+) -> Result<OpenCodeStatus, String> {
+    state.opencode_manager.set_model(model_id).await
+}
+
+#[tauri::command]
+async fn opencode_set_mode(
+    state: State<'_, AppState>,
+    mode: String,
+) -> Result<OpenCodeStatus, String> {
+    state.opencode_manager.set_mode(mode).await
+}
+
+#[tauri::command]
+async fn opencode_prompt(
+    state: State<'_, AppState>,
+    prompt: String,
+) -> Result<String, String> {
+    state.opencode_manager.send_prompt(prompt).await
+}
+
+#[tauri::command]
+async fn opencode_cancel(state: State<'_, AppState>) -> Result<(), String> {
+    state.opencode_manager.cancel().await
+}
+
+#[tauri::command]
+async fn opencode_resolve_permission(
+    state: State<'_, AppState>,
+    request_id: String,
+    approved: bool,
+) -> Result<(), String> {
+    state
+        .opencode_manager
+        .resolve_permission(&state, request_id, approved)
+        .await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -213,6 +280,15 @@ pub fn run() {
             mcp_list_statuses,
             mcp_list_tools,
             mcp_call_tool,
+            probe_opencode_cli,
+            opencode_connect,
+            opencode_disconnect,
+            opencode_status,
+            opencode_set_model,
+            opencode_set_mode,
+            opencode_prompt,
+            opencode_cancel,
+            opencode_resolve_permission,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Cage application");

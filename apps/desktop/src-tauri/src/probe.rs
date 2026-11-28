@@ -160,6 +160,7 @@ pub async fn execute_proxy_http(req: ProxyHttpRequest) -> Result<ProxyHttpRespon
     let timeout = Duration::from_millis(req.timeout_ms.unwrap_or(60_000).min(120_000));
     let client = Client::builder()
         .timeout(timeout)
+        .user_agent("Cage/0.2.2")
         .build()
         .map_err(|e| format!("Failed to build HTTP client: {}", e))?;
 

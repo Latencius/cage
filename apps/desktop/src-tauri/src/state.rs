@@ -1,4 +1,5 @@
 use crate::mcp::{McpManager, McpServerConfig};
+use crate::opencode::OpenCodeManager;
 use crate::security::{ApprovalStore, AuditEntry, SecurityPolicy};
 use std::fs;
 use std::path::PathBuf;
@@ -10,6 +11,7 @@ pub struct AppState {
     pub audit_log: Mutex<Vec<AuditEntry>>,
     pub mcp_configs: Mutex<Vec<McpServerConfig>>,
     pub mcp_manager: McpManager,
+    pub opencode_manager: OpenCodeManager,
     pub config_path: PathBuf,
     pub mcp_config_path: PathBuf,
 }
@@ -39,6 +41,7 @@ impl AppState {
             audit_log: Mutex::new(Vec::new()),
             mcp_configs: Mutex::new(mcp_configs),
             mcp_manager: McpManager::default(),
+            opencode_manager: OpenCodeManager::default(),
             config_path,
             mcp_config_path,
         }
@@ -52,6 +55,7 @@ impl AppState {
             audit_log: Mutex::new(Vec::new()),
             mcp_configs: Mutex::new(Vec::new()),
             mcp_manager: McpManager::default(),
+            opencode_manager: OpenCodeManager::default(),
             config_path: PathBuf::from("/tmp/cage-test-policy.json"),
             mcp_config_path: PathBuf::from("/tmp/cage-test-mcp.json"),
         }

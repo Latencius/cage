@@ -14,6 +14,9 @@ import {
   type OpenClawConfig,
   type OpenClawConnectionState,
   type OpenClawProbeResult,
+  type OpenCodeConfig,
+  type OpenCodeProbeResult,
+  type OpenCodeStatus,
   type PendingApprovalView,
   type PermissionLevel,
   type SecurityPolicy,
@@ -37,11 +40,21 @@ import {
   getAuditLog,
   getMcpServers,
   getSecurityPolicy,
+  listenOpenCodeEvents,
+  listenOpenCodePermissions,
   mcpConnectServer,
   mcpDisconnectServer,
   mcpListStatuses,
+  opencodeCancel,
+  opencodeConnect,
+  opencodeDisconnect,
+  opencodePrompt,
+  opencodeResolvePermission,
+  opencodeSetMode,
+  opencodeSetModel,
   pickAllowedFolder,
   probeOpenClawGateway,
+  probeOpenCodeCli,
   saveMcpServers,
   scanLocalLlms,
   tauriHostBridge,
@@ -51,6 +64,7 @@ import {
 const STORAGE_LLM_KEY = 'cage.llm.config.v1';
 const STORAGE_E2B_KEY = 'cage.e2b.apikey.v1';
 const STORAGE_OPENCLAW_KEY = 'cage.openclaw.config.v1';
+const STORAGE_OPENCODE_KEY = 'cage.opencode.config.v1';
 const STORAGE_STAR_DISMISSED = 'cage.desktop.starPrompt.dismissed.v1';
 
 const DEFAULT_LLM: LlmConfig = {
@@ -66,6 +80,26 @@ const DEFAULT_OPENCLAW: OpenClawConfig = {
   token: '',
   sessionKey: 'cage-main',
   requireSendApproval: true,
+};
+
+const DEFAULT_OPENCODE: OpenCodeConfig = {
+  binaryPath: '',
+  model: 'opencode/big-pickle',
+  mode: 'build',
+  cwd: '',
+  requireApproval: true,
+};
+
+const DEFAULT_OPENCODE_STATUS: OpenCodeStatus = {
+  status: 'disconnected',
+  binaryPath: null,
+  agentVersion: null,
+  sessionId: null,
+  currentModel: null,
+  currentMode: null,
+  cwd: null,
+  models: [],
+  error: null,
 };
 
 const DEFAULT_POLICY: SecurityPolicy = {
@@ -127,6 +161,22 @@ export default function App() {
     openClawClientRef.current.getState(),
   );
   const [openClawProbe, setOpenClawProbe] = useState<OpenClawProbeResult | null>(null);
+
+  const [openCodeConfig, setOpenCodeConfig] = useState<OpenCodeConfig>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_OPENCODE_KEY);
+      return saved
+        ? { ...DEFAULT_OPENCODE, ...(JSON.parse(saved) as Partial<OpenCodeConfig>) }
+        : DEFAULT_OPENCODE;
+    } catch {
+      return DEFAULT_OPENCODE;
+    }
+  });
+  const [openCodeState, setOpenCodeState] = useState<OpenCodeStatus>(DEFAULT_OPENCODE_STATUS);
+  const [openCodeProbe, setOpenCodeProbe] = useState<OpenCodeProbeResult | null>(null);
+  const openCodeStreamMsgIdRef = useRef<string | null>(null);
+  const openCodeStreamThoughtIdRef = useRef<string | null>(null);
+  const openCodePendingPermIdRef = useRef<string | null>(null);
 
   const [mcpServers, setMcpServers] = useState<McpServerConfig[]>([]);
   const [mcpStatuses, setMcpStatuses] = useState<McpServerStatus[]>([]);
@@ -204,7 +254,154 @@ export default function App() {
     refreshAudit();
     refreshMcp();
     rescanLocalLlms();
+    probeOpenCodeCli(openCodeConfig.binaryPath).then(setOpenCodeProbe);
   }, [refreshAudit, refreshMcp, rescanLocalLlms]);
+
+  useEffect(() => {
+    let unlistenEvents: (() => void) | null = null;
+    let unlistenPerms: (() => void) | null = null;
+
+    listenOpenCodeEvents((evt) => {
+      if (evt.kind === 'message_chunk' && evt.detail) {
+        const chunk = evt.detail;
+        openCodeStreamThoughtIdRef.current = null;
+        if (!openCodeStreamMsgIdRef.current) {
+          const id = `oc_msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+          openCodeStreamMsgIdRef.current = id;
+          setEvents((prev) => [
+            ...prev,
+            {
+              id,
+              timestamp: new Date().toISOString(),
+              kind: 'assistant',
+              title: 'OpenCode',
+              detail: chunk,
+            },
+          ]);
+        } else {
+          const targetId = openCodeStreamMsgIdRef.current;
+          setEvents((prev) =>
+            prev.map((item) =>
+              item.id === targetId
+                ? { ...item, detail: `${item.detail ?? ''}${chunk}` }
+                : item,
+            ),
+          );
+        }
+        return;
+      }
+
+      if (evt.kind === 'thought_chunk' && evt.detail) {
+        const chunk = evt.detail;
+        if (!openCodeStreamThoughtIdRef.current) {
+          const id = `oc_th_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+          openCodeStreamThoughtIdRef.current = id;
+          setEvents((prev) => [
+            ...prev,
+            {
+              id,
+              timestamp: new Date().toISOString(),
+              kind: 'thought',
+              title: 'OpenCode Thought',
+              detail: chunk,
+            },
+          ]);
+        } else {
+          const targetId = openCodeStreamThoughtIdRef.current;
+          setEvents((prev) =>
+            prev.map((item) =>
+              item.id === targetId
+                ? { ...item, detail: `${item.detail ?? ''}${chunk}` }
+                : item,
+            ),
+          );
+        }
+        return;
+      }
+
+      openCodeStreamMsgIdRef.current = null;
+      openCodeStreamThoughtIdRef.current = null;
+
+      if (evt.kind === 'tool_call') {
+        setEvents((prev) => [
+          ...prev,
+          {
+            id: `oc_tc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            timestamp: new Date().toISOString(),
+            kind: 'tool_call',
+            title: evt.title || 'OpenCode tool',
+            detail: evt.detail ?? undefined,
+          },
+        ]);
+      } else if (evt.kind === 'tool_result') {
+        setEvents((prev) => [
+          ...prev,
+          {
+            id: `oc_tr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            timestamp: new Date().toISOString(),
+            kind: 'tool_result',
+            title: evt.title || 'OpenCode tool completed',
+            detail: evt.detail ?? undefined,
+            ok: evt.ok ?? true,
+          },
+        ]);
+      } else if (evt.kind === 'error') {
+        setEvents((prev) => [
+          ...prev,
+          {
+            id: `oc_err_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            timestamp: new Date().toISOString(),
+            kind: 'error',
+            title: evt.title || 'OpenCode error',
+            detail: evt.detail ?? undefined,
+          },
+        ]);
+      }
+    }).then((fn) => {
+      unlistenEvents = fn;
+    });
+
+    listenOpenCodePermissions((perm) => {
+      openCodeStreamMsgIdRef.current = null;
+      openCodeStreamThoughtIdRef.current = null;
+      openCodePendingPermIdRef.current = perm.requestId;
+      setEvents((prev) => [
+        ...prev,
+        {
+          id: `oc_ap_${Date.now()}`,
+          timestamp: new Date().toISOString(),
+          kind: 'approval_pending',
+          title: `Awaiting approval: ${perm.summary}`,
+          toolName: perm.toolName,
+          category: perm.category,
+          risk: perm.risk,
+          args: perm.args,
+        },
+      ]);
+      setPendingApproval({
+        challenge: {
+          approvalId: perm.requestId,
+          toolName: perm.toolName,
+          category: perm.category,
+          summary: perm.summary,
+          argsHash: perm.argsHash,
+          expiresAt: new Date(Date.now() + 300_000).toISOString(),
+        },
+        toolName: perm.toolName,
+        category: perm.category,
+        risk: perm.risk,
+        args: perm.args,
+        summary: perm.summary,
+      });
+    }).then((fn) => {
+      unlistenPerms = fn;
+    });
+
+    return () => {
+      unlistenEvents?.();
+      unlistenPerms?.();
+    };
+  }, []);
 
   const handleChangeLlm = (next: LlmConfig) => {
     setLlm(next);
@@ -247,6 +444,76 @@ export default function App() {
   const handleDisconnectOpenClaw = () => {
     openClawClientRef.current.disconnect();
     setOpenClawState(openClawClientRef.current.getState());
+  };
+
+  const handleChangeOpenCodeConfig = (cfg: OpenCodeConfig) => {
+    setOpenCodeConfig(cfg);
+    try {
+      localStorage.setItem(STORAGE_OPENCODE_KEY, JSON.stringify(cfg));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleProbeOpenCode = async () => {
+    const res = await probeOpenCodeCli(openCodeConfig.binaryPath);
+    setOpenCodeProbe(res);
+  };
+
+  const handleConnectOpenCode = async () => {
+    setOpenCodeState((prev) => ({ ...prev, status: 'connecting', error: null }));
+    try {
+      const next = await opencodeConnect(openCodeConfig);
+      setOpenCodeState(next);
+      if (next.currentModel && next.currentModel !== openCodeConfig.model) {
+        handleChangeOpenCodeConfig({ ...openCodeConfig, model: next.currentModel });
+      }
+      return next;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const errState: OpenCodeStatus = {
+        ...DEFAULT_OPENCODE_STATUS,
+        status: 'error',
+        error: msg,
+      };
+      setOpenCodeState(errState);
+      throw err;
+    }
+  };
+
+  const handleDisconnectOpenCode = async () => {
+    const next = await opencodeDisconnect();
+    setOpenCodeState(next);
+  };
+
+  const handleSelectOpenCodeModel = async (modelId: string) => {
+    handleChangeOpenCodeConfig({ ...openCodeConfig, model: modelId });
+    if (openCodeState.status === 'connected') {
+      try {
+        const next = await opencodeSetModel(modelId);
+        setOpenCodeState(next);
+      } catch (err) {
+        setOpenCodeState((prev) => ({
+          ...prev,
+          error: err instanceof Error ? err.message : String(err),
+        }));
+      }
+    }
+  };
+
+  const handleSelectOpenCodeMode = async (mode: 'build' | 'plan') => {
+    handleChangeOpenCodeConfig({ ...openCodeConfig, mode });
+    if (openCodeState.status === 'connected') {
+      try {
+        const next = await opencodeSetMode(mode);
+        setOpenCodeState(next);
+      } catch (err) {
+        setOpenCodeState((prev) => ({
+          ...prev,
+          error: err instanceof Error ? err.message : String(err),
+        }));
+      }
+    }
   };
 
   const handleAddMcpServer = async (cfg: McpServerConfig) => {
@@ -332,7 +599,37 @@ export default function App() {
     setRunning(true);
 
     try {
-      if (runtime === 'openclaw') {
+      if (runtime === 'opencode') {
+        openCodeStreamMsgIdRef.current = null;
+        openCodeStreamThoughtIdRef.current = null;
+        setEvents((prev) => [
+          ...prev,
+          {
+            id: `oc_u_${Date.now()}`,
+            timestamp: new Date().toISOString(),
+            kind: 'user',
+            title: 'User Prompt',
+            detail: prompt,
+          },
+        ]);
+        if (openCodeState.status !== 'connected') {
+          await handleConnectOpenCode();
+        }
+        const reply = await opencodePrompt(prompt);
+        // Browser preview fallback returns full text instead of Tauri stream chunks
+        if (!openCodeStreamMsgIdRef.current && reply && reply !== 'end_turn' && reply !== 'cancelled') {
+          setEvents((prev) => [
+            ...prev,
+            {
+              id: `oc_a_${Date.now()}`,
+              timestamp: new Date().toISOString(),
+              kind: 'assistant',
+              title: 'OpenCode',
+              detail: reply,
+            },
+          ]);
+        }
+      } else if (runtime === 'openclaw') {
         await openClawClientRef.current.runPrompt({
           prompt,
           config: openClawConfig,
@@ -378,6 +675,26 @@ export default function App() {
   };
 
   const resolveApproval = (approved: boolean) => {
+    const ocPermId = openCodePendingPermIdRef.current;
+    if (ocPermId) {
+      openCodePendingPermIdRef.current = null;
+      const summary = pendingApproval?.summary ?? 'OpenCode action';
+      setPendingApproval(null);
+      setEvents((prev) => [
+        ...prev,
+        {
+          id: `oc_res_${Date.now()}`,
+          timestamp: new Date().toISOString(),
+          kind: approved ? 'approval_granted' : 'approval_denied',
+          title: approved ? `Approved once: ${summary}` : `Denied by operator: ${summary}`,
+        },
+      ]);
+      opencodeResolvePermission(ocPermId, approved)
+        .then(() => refreshAudit())
+        .catch(() => {});
+      return;
+    }
+
     const resolver = approvalResolverRef.current;
     approvalResolverRef.current = null;
     setPendingApproval(null);
@@ -385,6 +702,9 @@ export default function App() {
   };
 
   const handleStopRun = () => {
+    if (runtime === 'opencode') {
+      opencodeCancel().catch(() => {});
+    }
     abortRef.current?.abort();
     resolveApproval(false);
   };
@@ -417,6 +737,7 @@ export default function App() {
         mode={policy.executionMode}
         onChangeMode={handleChangeMode}
         runtime={runtime}
+        openCodeModel={openCodeState.currentModel || openCodeConfig.model}
         mcpToolCount={mcpToolCount}
         llm={llm}
         allowedFolderCount={policy.allowedDirs.length}
@@ -435,6 +756,7 @@ export default function App() {
             onChangeRuntime={setRuntime}
             mcpToolCount={mcpToolCount}
             openClawConnected={openClawState.status === 'connected'}
+            openCodeConnected={openCodeState.status === 'connected'}
             events={events}
             running={running}
             pendingApproval={pendingApproval}
@@ -476,6 +798,15 @@ export default function App() {
             onProbeOpenClaw={handleProbeOpenClaw}
             onConnectOpenClaw={handleConnectOpenClaw}
             onDisconnectOpenClaw={handleDisconnectOpenClaw}
+            openCodeConfig={openCodeConfig}
+            onChangeOpenCodeConfig={handleChangeOpenCodeConfig}
+            openCodeState={openCodeState}
+            openCodeProbe={openCodeProbe}
+            onProbeOpenCode={handleProbeOpenCode}
+            onConnectOpenCode={handleConnectOpenCode}
+            onDisconnectOpenCode={handleDisconnectOpenCode}
+            onSelectOpenCodeModel={handleSelectOpenCodeModel}
+            onSelectOpenCodeMode={handleSelectOpenCodeMode}
             mcpServers={mcpServers}
             mcpStatuses={mcpStatuses}
             mcpBusyId={mcpBusyId}

@@ -20,6 +20,7 @@ interface GlassHeaderProps {
   mode: ExecutionMode;
   onChangeMode: (mode: ExecutionMode) => void;
   runtime: AgentRuntime;
+  openCodeModel: string | null;
   mcpToolCount: number;
   llm: LlmConfig;
   allowedFolderCount: number;
@@ -36,6 +37,7 @@ export function GlassHeader({
   mode,
   onChangeMode,
   runtime,
+  openCodeModel,
   mcpToolCount,
   llm,
   allowedFolderCount,
@@ -57,15 +59,17 @@ export function GlassHeader({
           <div className="flex items-center gap-2">
             <span className="text-sm font-semibold tracking-wide text-white">Cage</span>
             <span className="rounded-full border border-white/15 bg-white/8 px-2 py-0.5 text-[10px] font-medium text-cyan-200/90">
-              v0.2.1
+              v0.2.2
             </span>
           </div>
           <p className="text-[11px] text-slate-300/80">
-            {runtime === 'openclaw'
-              ? 'OpenClaw Gateway'
-              : llm.demoMode
-                ? t.demoActive
-                : `${llm.providerName} · ${llm.model || t.unselected}`}
+            {runtime === 'opencode'
+              ? `OpenCode ACP · ${openCodeModel || 'opencode/big-pickle'}`
+              : runtime === 'openclaw'
+                ? 'OpenClaw Gateway'
+                : llm.demoMode
+                  ? t.demoActive
+                  : `${llm.providerName} · ${llm.model || t.unselected}`}
             {mcpToolCount > 0 ? ` · ${mcpToolCount} MCP` : ''}
           </p>
         </div>

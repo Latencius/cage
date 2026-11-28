@@ -33,6 +33,7 @@ interface MissionControlProps {
   onChangeRuntime: (rt: AgentRuntime) => void;
   mcpToolCount: number;
   openClawConnected: boolean;
+  openCodeConnected: boolean;
   events: TimelineEvent[];
   running: boolean;
   pendingApproval: PendingApprovalView | null;
@@ -58,6 +59,7 @@ export function MissionControl({
   onChangeRuntime,
   mcpToolCount,
   openClawConnected,
+  openCodeConnected,
   events,
   running,
   pendingApproval,
@@ -144,6 +146,20 @@ export function MissionControl({
                 }`}
               >
                 Cage
+              </button>
+              <button
+                onClick={() => onChangeRuntime('opencode')}
+                className={`flex items-center gap-1 rounded-md px-2 py-0.5 font-medium transition ${
+                  runtime === 'opencode'
+                    ? 'bg-emerald-400/25 text-emerald-100'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Terminal className="h-3 w-3" />
+                OpenCode
+                {openCodeConnected && (
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                )}
               </button>
               <button
                 onClick={() => onChangeRuntime('openclaw')}

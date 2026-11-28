@@ -9,6 +9,9 @@ import type {
   OpenClawConfig,
   OpenClawConnectionState,
   OpenClawProbeResult,
+  OpenCodeConfig,
+  OpenCodeProbeResult,
+  OpenCodeStatus,
 } from '@cage/agent-core';
 import {
   CheckCircle2,
@@ -23,6 +26,7 @@ import {
   RefreshCw,
   Server,
   Sparkles,
+  Terminal,
   Trash2,
   Wifi,
   WifiOff,
@@ -47,6 +51,15 @@ interface SetupWizardProps {
   onProbeOpenClaw: () => void;
   onConnectOpenClaw: () => void;
   onDisconnectOpenClaw: () => void;
+  openCodeConfig: OpenCodeConfig;
+  onChangeOpenCodeConfig: (cfg: OpenCodeConfig) => void;
+  openCodeState: OpenCodeStatus;
+  openCodeProbe: OpenCodeProbeResult | null;
+  onProbeOpenCode: () => void;
+  onConnectOpenCode: () => void;
+  onDisconnectOpenCode: () => void;
+  onSelectOpenCodeModel: (modelId: string) => void;
+  onSelectOpenCodeMode: (mode: 'build' | 'plan') => void;
   mcpServers: McpServerConfig[];
   mcpStatuses: McpServerStatus[];
   mcpBusyId: string | null;
@@ -93,6 +106,15 @@ export function SetupWizard({
   onProbeOpenClaw,
   onConnectOpenClaw,
   onDisconnectOpenClaw,
+  openCodeConfig,
+  onChangeOpenCodeConfig,
+  openCodeState,
+  openCodeProbe,
+  onProbeOpenCode,
+  onConnectOpenCode,
+  onDisconnectOpenCode,
+  onSelectOpenCodeModel,
+  onSelectOpenCodeMode,
   mcpServers,
   mcpStatuses,
   mcpBusyId,
@@ -322,6 +344,176 @@ export function SetupWizard({
             );
           })}
         </div>
+      </section>
+
+      {/* OpenCode CLI (ACP · Built-in Free Models) */}
+      <section className="glass-panel rounded-2xl p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
+              <Terminal className="h-4 w-4 text-emerald-300" />
+              {t.opencodeTitle}
+            </h3>
+            <p className="mt-1 text-xs text-slate-300/80">{t.opencodeDesc}</p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={onProbeOpenCode}
+              className="glass-pill rounded-xl px-3 py-1.5 text-xs font-medium text-emerald-100 transition hover:bg-white/15"
+            >
+              {t.opencodeProbe}
+            </button>
+            <button
+              onClick={() => onChangeRuntime(runtime === 'opencode' ? 'builtin' : 'opencode')}
+              className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                runtime === 'opencode'
+                  ? 'bg-emerald-400/30 text-emerald-100 ring-1 ring-emerald-300/50'
+                  : 'bg-white/10 text-slate-200 hover:bg-white/20'
+              }`}
+            >
+              {runtime === 'opencode' ? t.opencodeActiveRuntime : t.opencodeUseRuntime}
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-4 grid gap-3 md:grid-cols-3">
+          <div>
+            <label className="mb-1 block text-[11px] text-slate-300">OpenCode CLI Path</label>
+            <input
+              value={openCodeConfig.binaryPath}
+              onChange={(e) =>
+                onChangeOpenCodeConfig({ ...openCodeConfig, binaryPath: e.target.value })
+              }
+              placeholder="opencode (auto-detect)"
+              className="glass-input w-full rounded-xl px-3 py-2 font-mono text-xs text-white"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] text-slate-300">Model</label>
+            {openCodeState.models.length > 0 ? (
+              <select
+                value={openCodeState.currentModel || openCodeConfig.model}
+                onChange={(e) => onSelectOpenCodeModel(e.target.value)}
+                className="glass-input w-full rounded-xl px-3 py-2 font-mono text-xs text-white"
+              >
+                {openCodeState.models.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.isFree ? `[FREE] ${m.name} (${m.id})` : `${m.name} (${m.id})`}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                value={openCodeConfig.model}
+                onChange={(e) =>
+                  onChangeOpenCodeConfig({ ...openCodeConfig, model: e.target.value })
+                }
+                placeholder="opencode/big-pickle"
+                className="glass-input w-full rounded-xl px-3 py-2 font-mono text-xs text-white"
+              />
+            )}
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] text-slate-300">Mode</label>
+            <select
+              value={openCodeState.currentMode || openCodeConfig.mode}
+              onChange={(e) => onSelectOpenCodeMode(e.target.value as 'build' | 'plan')}
+              className="glass-input w-full rounded-xl px-3 py-2 font-mono text-xs text-white"
+            >
+              <option value="build">build (tools + Cage approval)</option>
+              <option value="plan">plan (read-only)</option>
+            </select>
+          </div>
+        </div>
+
+        {/* One-Click Free Models */}
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px]">
+          <span className="text-slate-400">{t.opencodeFreeModelsLabel}</span>
+          {(openCodeState.models.filter((m) => m.isFree).length > 0
+            ? openCodeState.models.filter((m) => m.isFree).slice(0, 7)
+            : [
+                { id: 'opencode/big-pickle', name: 'Big Pickle', isFree: true },
+                { id: 'opencode/deepseek-v4.1-flash-free', name: 'DeepSeek V4.1 Flash', isFree: true },
+                { id: 'opencode/mimo-v2.6-flash-free', name: 'MiMo V2.6 Flash', isFree: true },
+                { id: 'opencode/nemotron-3.5-lightning-free', name: 'Nemotron 3.5 Lightning', isFree: true },
+                { id: 'opencode/nemotron-3.5-super-vl-free', name: 'Nemotron 3.5 Super VL', isFree: true },
+              ]
+          ).map((m) => {
+            const active =
+              (openCodeState.currentModel || openCodeConfig.model) === m.id;
+            return (
+              <button
+                key={m.id}
+                onClick={() => onSelectOpenCodeModel(m.id)}
+                className={`rounded-md px-2 py-0.5 font-mono text-[10.5px] transition ${
+                  active
+                    ? 'bg-emerald-400/30 text-emerald-100 ring-1 ring-emerald-300/50'
+                    : 'bg-white/8 text-slate-300 hover:bg-white/15'
+                }`}
+              >
+                {m.name}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <label className="flex items-center gap-2 text-xs text-slate-200">
+            <input
+              type="checkbox"
+              checked={openCodeConfig.requireApproval}
+              onChange={(e) =>
+                onChangeOpenCodeConfig({
+                  ...openCodeConfig,
+                  requireApproval: e.target.checked,
+                })
+              }
+              className="h-3.5 w-3.5 accent-emerald-400"
+            />
+            {t.opencodeRequireApproval}
+          </label>
+
+          <div className="flex items-center gap-2">
+            {openCodeProbe && (
+              <span
+                className={`rounded-lg px-2.5 py-1 text-[11px] ${
+                  openCodeProbe.installed
+                    ? 'bg-emerald-400/15 text-emerald-200'
+                    : 'bg-white/5 text-slate-400'
+                }`}
+              >
+                {openCodeProbe.installed
+                  ? `CLI v${openCodeProbe.version ?? '?'}`
+                  : openCodeProbe.detail.slice(0, 56)}
+              </span>
+            )}
+            {openCodeState.status === 'connected' ? (
+              <button
+                onClick={onDisconnectOpenCode}
+                className="flex items-center gap-1.5 rounded-xl bg-rose-500/25 px-3.5 py-1.5 text-xs font-semibold text-rose-100 ring-1 ring-rose-400/40 transition hover:bg-rose-500/40"
+              >
+                <Plug className="h-3.5 w-3.5" />
+                {t.opencodeDisconnect}
+                {openCodeState.agentVersion ? ` (v${openCodeState.agentVersion})` : ''}
+              </button>
+            ) : (
+              <button
+                onClick={onConnectOpenCode}
+                disabled={openCodeState.status === 'connecting'}
+                className="flex items-center gap-1.5 rounded-xl border border-emerald-300/40 bg-emerald-400/20 px-4 py-1.5 text-xs font-semibold text-emerald-100 transition hover:bg-emerald-400/30 disabled:opacity-50"
+              >
+                <PlugZap className="h-3.5 w-3.5" />
+                {openCodeState.status === 'connecting' ? '...' : t.opencodeConnect}
+              </button>
+            )}
+          </div>
+        </div>
+        {openCodeState.error && (
+          <p className="mt-2 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-200">
+            {openCodeState.error}
+          </p>
+        )}
       </section>
 
       {/* OpenClaw Gateway + MCP Servers */}

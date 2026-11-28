@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
 import type {
   ApprovalChallenge,
@@ -10,6 +11,11 @@ import type {
   McpServerStatus,
   McpToolInfo,
   OpenClawProbeResult,
+  OpenCodeConfig,
+  OpenCodePermissionEvent,
+  OpenCodeProbeResult,
+  OpenCodeStatus,
+  OpenCodeStreamEvent,
   SecurityPolicy,
   ToolCategory,
   ToolExecResult,
@@ -146,6 +152,135 @@ export async function probeOpenClawGateway(wsUrl: string): Promise<OpenClawProbe
       detail: err instanceof Error ? err.message : 'Unreachable',
     };
   }
+}
+
+const DEFAULT_OPENCODE_PREVIEW_MODELS = [
+  { id: 'opencode/big-pickle', name: 'Big Pickle', isFree: true },
+  { id: 'opencode/deepseek-v4.1-flash-free', name: 'DeepSeek V4.1 Flash Free', isFree: true },
+  { id: 'opencode/mimo-v2.6-flash-free', name: 'MiMo-V2.6-Flash Free', isFree: true },
+  { id: 'opencode/nemotron-3.5-lightning-free', name: 'Nemotron 3.5 Lightning Free', isFree: true },
+  { id: 'opencode/nemotron-3.5-super-vl-free', name: 'Nemotron 3.5 Super VL Free', isFree: true },
+];
+
+let browserOpenCodeStatus: OpenCodeStatus = {
+  status: 'disconnected',
+  binaryPath: null,
+  agentVersion: null,
+  sessionId: null,
+  currentModel: null,
+  currentMode: null,
+  cwd: null,
+  models: [],
+  error: null,
+};
+
+export async function probeOpenCodeCli(binaryPath?: string): Promise<OpenCodeProbeResult> {
+  if (isTauriRuntime()) {
+    return invoke<OpenCodeProbeResult>('probe_opencode_cli', {
+      binaryPath: binaryPath?.trim() || null,
+    });
+  }
+  return {
+    installed: true,
+    binaryPath: '/usr/local/bin/opencode (Browser Preview)',
+    version: '1.19.3-preview',
+    detail: 'Browser preview mock (run Cage desktop app for real opencode acp)',
+  };
+}
+
+export async function opencodeConnect(config: OpenCodeConfig): Promise<OpenCodeStatus> {
+  if (isTauriRuntime()) {
+    return invoke<OpenCodeStatus>('opencode_connect', { config });
+  }
+  browserOpenCodeStatus = {
+    status: 'connected',
+    binaryPath: config.binaryPath || 'opencode',
+    agentVersion: '1.19.3-preview',
+    sessionId: `ses_preview_${Date.now()}`,
+    currentModel: config.model || 'opencode/big-pickle',
+    currentMode: config.mode || 'build',
+    cwd: config.cwd || '/Users/demo/CageWorkspace',
+    models: DEFAULT_OPENCODE_PREVIEW_MODELS,
+    error: null,
+  };
+  return structuredClone(browserOpenCodeStatus);
+}
+
+export async function opencodeDisconnect(): Promise<OpenCodeStatus> {
+  if (isTauriRuntime()) {
+    return invoke<OpenCodeStatus>('opencode_disconnect');
+  }
+  browserOpenCodeStatus = {
+    status: 'disconnected',
+    binaryPath: null,
+    agentVersion: null,
+    sessionId: null,
+    currentModel: null,
+    currentMode: null,
+    cwd: null,
+    models: [],
+    error: null,
+  };
+  return structuredClone(browserOpenCodeStatus);
+}
+
+export async function opencodeStatus(): Promise<OpenCodeStatus> {
+  if (isTauriRuntime()) {
+    return invoke<OpenCodeStatus>('opencode_status');
+  }
+  return structuredClone(browserOpenCodeStatus);
+}
+
+export async function opencodeSetModel(modelId: string): Promise<OpenCodeStatus> {
+  if (isTauriRuntime()) {
+    return invoke<OpenCodeStatus>('opencode_set_model', { modelId });
+  }
+  browserOpenCodeStatus = { ...browserOpenCodeStatus, currentModel: modelId };
+  return structuredClone(browserOpenCodeStatus);
+}
+
+export async function opencodeSetMode(mode: 'build' | 'plan'): Promise<OpenCodeStatus> {
+  if (isTauriRuntime()) {
+    return invoke<OpenCodeStatus>('opencode_set_mode', { mode });
+  }
+  browserOpenCodeStatus = { ...browserOpenCodeStatus, currentMode: mode };
+  return structuredClone(browserOpenCodeStatus);
+}
+
+export async function opencodePrompt(prompt: string): Promise<string> {
+  if (isTauriRuntime()) {
+    return invoke<string>('opencode_prompt', { prompt });
+  }
+  return `[Browser Preview] OpenCode (${browserOpenCodeStatus.currentModel ?? 'opencode/big-pickle'}) simulated response for: ${prompt}`;
+}
+
+export async function opencodeCancel(): Promise<void> {
+  if (isTauriRuntime()) {
+    await invoke('opencode_cancel');
+  }
+}
+
+export async function opencodeResolvePermission(
+  requestId: string,
+  approved: boolean,
+): Promise<void> {
+  if (isTauriRuntime()) {
+    await invoke('opencode_resolve_permission', { requestId, approved });
+  }
+}
+
+export async function listenOpenCodeEvents(
+  onEvent: (evt: OpenCodeStreamEvent) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<OpenCodeStreamEvent>('opencode://event', (event) => onEvent(event.payload));
+}
+
+export async function listenOpenCodePermissions(
+  onPerm: (perm: OpenCodePermissionEvent) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<OpenCodePermissionEvent>('opencode://permission', (event) => onPerm(event.payload));
 }
 
 export async function getMcpServers(): Promise<McpServerConfig[]> {

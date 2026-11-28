@@ -105,6 +105,15 @@ export interface DesktopMessages {
     openclawRequireApproval: string;
     openclawUseRuntime: string;
     openclawActiveRuntime: string;
+    opencodeTitle: string;
+    opencodeDesc: string;
+    opencodeProbe: string;
+    opencodeConnect: string;
+    opencodeDisconnect: string;
+    opencodeRequireApproval: string;
+    opencodeUseRuntime: string;
+    opencodeActiveRuntime: string;
+    opencodeFreeModelsLabel: string;
     mcpTitle: string;
     mcpDesc: string;
     mcpAddServer: string;
@@ -233,6 +242,16 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
       openclawRequireApproval: 'Require Cage approval before dispatching prompts',
       openclawUseRuntime: 'Switch Mission to OpenClaw',
       openclawActiveRuntime: 'Active in Mission Control',
+      opencodeTitle: 'OpenCode CLI (ACP · Built-in Free Models)',
+      opencodeDesc:
+        'Connect directly to your local `opencode acp` CLI to run free models (Big Pickle, DeepSeek V4.1 Flash Free, Nemotron 3.5, etc.) inside Cage’s Rust Approval Gate.',
+      opencodeProbe: 'Detect CLI',
+      opencodeConnect: 'Connect ACP',
+      opencodeDisconnect: 'Disconnect',
+      opencodeRequireApproval: 'Route OpenCode bash & file edits through Cage Approval Gate',
+      opencodeUseRuntime: 'Switch Mission to OpenCode',
+      opencodeActiveRuntime: 'Active in Mission Control',
+      opencodeFreeModelsLabel: 'Free Models (One-Click):',
       mcpTitle: 'MCP Servers (Model Context Protocol)',
       mcpDesc:
         'Attach stdio or Streamable HTTP MCP servers. Every external MCP tool call passes through Cage’s Rust Approval Gate.',
@@ -395,6 +414,16 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
       openclawRequireApproval: 'OpenClaw へタスク送信する前に Cage 承認ゲートを挟む',
       openclawUseRuntime: 'ミッションを OpenClaw に切替',
       openclawActiveRuntime: 'ミッション画面で使用中',
+      opencodeTitle: 'OpenCode CLI 連携（ACP・無料モデル対応）',
+      opencodeDesc:
+        'ローカルの `opencode acp` に直接接続し、OpenCode 内蔵の無料モデル（Big Pickle / DeepSeek V4.1 Flash Free / Nemotron 3.5 等）を Cage の Rust 承認ゲート経由で安全に動かせます。',
+      opencodeProbe: 'CLI を検知',
+      opencodeConnect: 'ACP 接続',
+      opencodeDisconnect: '切断',
+      opencodeRequireApproval: 'OpenCode の Bash・ファイル編集を Cage 承認ゲート経由にする',
+      opencodeUseRuntime: 'ミッションを OpenCode に切替',
+      opencodeActiveRuntime: 'ミッション画面で使用中',
+      opencodeFreeModelsLabel: '無料モデル（ワンクリック切替）:',
       mcpTitle: 'MCP サーバー連携（Model Context Protocol）',
       mcpDesc:
         'stdio / Streamable HTTP の MCP サーバーを接続できます。すべての外部 MCP ツール呼び出しも Rust の承認ゲートで保護されます。',
@@ -551,6 +580,16 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
       openclawRequireApproval: '发送任务给 OpenClaw 前经过 Cage 审批网关',
       openclawUseRuntime: '切换控制台至 OpenClaw',
       openclawActiveRuntime: '当前任务控制台已启用',
+      opencodeTitle: 'OpenCode CLI 集成 (ACP · 内置免费模型)',
+      opencodeDesc:
+        '直接连接本地 `opencode acp`，在 Cage 的 Rust 审批网关保护下使用 Big Pickle、DeepSeek V4.1 Flash Free、Nemotron 3.5 等免费模型。',
+      opencodeProbe: '检测 CLI',
+      opencodeConnect: '连接 ACP',
+      opencodeDisconnect: '断开',
+      opencodeRequireApproval: '将 OpenCode 的 Bash 与文件编辑路由至 Cage 审批网关',
+      opencodeUseRuntime: '切换控制台至 OpenCode',
+      opencodeActiveRuntime: '当前任务控制台已启用',
+      opencodeFreeModelsLabel: '免费模型（一键切换）:',
       mcpTitle: 'MCP 服务器集成 (Model Context Protocol)',
       mcpDesc:
         '支持 stdio 与 Streamable HTTP MCP 服务器。所有外部 MCP 工具调用均受 Rust 审批网关保护。',

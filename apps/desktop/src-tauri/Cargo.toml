@@ -1,6 +1,6 @@
 [package]
 name = "cage"
-version = "0.2.1"
+version = "0.2.2"
 description = "Cage - Local-first AI Agent GUI with glassmorphic safety boundaries and isolated VM mode"
 authors = ["Cage Contributors"]
 license = "MIT"
