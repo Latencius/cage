@@ -36,6 +36,17 @@ import {
   type Locale,
 } from './i18n';
 import {
+  dismissStarPromptForever,
+  loadStarPromptState,
+  recordActiveUsage,
+  recordCompletedTask,
+  saveStarPromptState,
+  shouldShowStarPrompt,
+  snoozeStarPrompt,
+  STAR_USAGE_TICK_MS,
+  type StarPromptState,
+} from './lib/star-prompt';
+import {
   clearAuditLog,
   getAuditLog,
   getMcpServers,
@@ -65,7 +76,6 @@ const STORAGE_LLM_KEY = 'cage.llm.config.v1';
 const STORAGE_E2B_KEY = 'cage.e2b.apikey.v1';
 const STORAGE_OPENCLAW_KEY = 'cage.openclaw.config.v1';
 const STORAGE_OPENCODE_KEY = 'cage.opencode.config.v1';
-const STORAGE_STAR_DISMISSED = 'cage.desktop.starPrompt.dismissed.v1';
 
 const DEFAULT_LLM: LlmConfig = {
   providerName: 'Offline Demo',
@@ -188,23 +198,99 @@ export default function App() {
   const [running, setRunning] = useState(false);
   const [pendingApproval, setPendingApproval] = useState<PendingApprovalView | null>(null);
   const [starPopupOpen, setStarPopupOpen] = useState(false);
+  const starStateRef = useRef<StarPromptState>(loadStarPromptState());
+  const starLastTickRef = useRef<number>(Date.now());
+  const runningRef = useRef(false);
+  const pendingApprovalRef = useRef<PendingApprovalView | null>(null);
+  const starPopupOpenRef = useRef(false);
+
+  useEffect(() => {
+    runningRef.current = running;
+  }, [running]);
+
+  useEffect(() => {
+    pendingApprovalRef.current = pendingApproval;
+  }, [pendingApproval]);
+
+  useEffect(() => {
+    starPopupOpenRef.current = starPopupOpen;
+  }, [starPopupOpen]);
+
+  const flushActiveUsage = useCallback(() => {
+    const now = Date.now();
+    const elapsed = now - starLastTickRef.current;
+    starLastTickRef.current = now;
+    const isVisible =
+      typeof document === 'undefined' ? true : document.visibilityState === 'visible';
+    const next = recordActiveUsage(starStateRef.current, elapsed, isVisible);
+    starStateRef.current = next;
+    saveStarPromptState(next);
+    return next;
+  }, []);
+
+  useEffect(() => {
+    starLastTickRef.current = Date.now();
+    const timer = window.setInterval(() => {
+      const next = flushActiveUsage();
+      if (
+        shouldShowStarPrompt(next, {
+          running: runningRef.current,
+          hasPendingApproval: Boolean(pendingApprovalRef.current),
+          alreadyOpen: starPopupOpenRef.current,
+        })
+      ) {
+        setStarPopupOpen(true);
+      }
+    }, STAR_USAGE_TICK_MS);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        flushActiveUsage();
+      } else {
+        starLastTickRef.current = Date.now();
+      }
+    };
+    const handleBeforeUnload = () => {
+      flushActiveUsage();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      flushActiveUsage();
+    };
+  }, [flushActiveUsage]);
 
   const dismissStarForever = () => {
     setStarPopupOpen(false);
-    try {
-      localStorage.setItem(STORAGE_STAR_DISMISSED, '1');
-    } catch {
-      // ignore
-    }
+    const next = dismissStarPromptForever(flushActiveUsage());
+    starStateRef.current = next;
+    saveStarPromptState(next);
+  };
+
+  const snoozeStarLater = () => {
+    setStarPopupOpen(false);
+    const next = snoozeStarPrompt(flushActiveUsage());
+    starStateRef.current = next;
+    saveStarPromptState(next);
   };
 
   const maybePromptStarAfterTask = () => {
-    try {
-      if (localStorage.getItem(STORAGE_STAR_DISMISSED) === '1') return;
-    } catch {
-      // ignore
+    const next = recordCompletedTask(flushActiveUsage());
+    starStateRef.current = next;
+    saveStarPromptState(next);
+    if (
+      shouldShowStarPrompt(next, {
+        running: false,
+        hasPendingApproval: false,
+        alreadyOpen: starPopupOpenRef.current,
+      })
+    ) {
+      setStarPopupOpen(true);
     }
-    setStarPopupOpen(true);
   };
 
   const approvalResolverRef = useRef<((approved: boolean) => void) | null>(null);
@@ -839,7 +925,7 @@ export default function App() {
       <StarPopupCard
         open={starPopupOpen}
         onStarred={dismissStarForever}
-        onLater={() => setStarPopupOpen(false)}
+        onLater={snoozeStarLater}
         onNever={dismissStarForever}
         t={t.starPrompt}
       />
