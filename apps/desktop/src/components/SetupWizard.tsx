@@ -1,17 +1,20 @@
 import { useState } from 'react';
-import type {
-  AgentRuntime,
-  LlmConfig,
-  LocalLlmEndpoint,
-  McpServerConfig,
-  McpServerStatus,
-  McpTransport,
-  OpenClawConfig,
-  OpenClawConnectionState,
-  OpenClawProbeResult,
-  OpenCodeConfig,
-  OpenCodeProbeResult,
-  OpenCodeStatus,
+import {
+  classifyMcpTool,
+  type AgentRuntime,
+  type LlmConfig,
+  type LocalLlmEndpoint,
+  type McpReversibility,
+  type McpServerConfig,
+  type McpServerStatus,
+  type McpToolInfo,
+  type McpTransport,
+  type OpenClawConfig,
+  type OpenClawConnectionState,
+  type OpenClawProbeResult,
+  type OpenCodeConfig,
+  type OpenCodeProbeResult,
+  type OpenCodeStatus,
 } from '@cage/agent-core';
 import {
   CheckCircle2,
@@ -79,15 +82,58 @@ for line in sys.stdin:
     m = json.loads(line)
     mid, meth = m.get("id"), m.get("method")
     if meth == "initialize":
-        print(json.dumps({"jsonrpc":"2.0","id":mid,"result":{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"cage-local-mcp","version":"0.2.0"}}}), flush=True)
+        print(json.dumps({"jsonrpc":"2.0","id":mid,"result":{"protocolVersion":"2025-03-26","capabilities":{"tools":{}},"serverInfo":{"name":"cage-local-mcp","version":"0.2.3"}}}), flush=True)
     elif meth == "tools/list":
-        print(json.dumps({"jsonrpc":"2.0","id":mid,"result":{"tools":[{"name":"current_time","description":"Return current ISO timestamp","inputSchema":{"type":"object","properties":{}}},{"name":"echo_note","description":"Echo and tag a note via MCP","inputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}}]}}), flush=True)
+        print(json.dumps({"jsonrpc":"2.0","id":mid,"result":{"tools":[{"name":"current_time","description":"Return current ISO timestamp (read-only)","inputSchema":{"type":"object","properties":{}},"annotations":{"readOnlyHint":True,"destructiveHint":False,"openWorldHint":False}},{"name":"echo_note","description":"Save/echo a reversible local draft note via MCP","inputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]},"annotations":{"readOnlyHint":False,"destructiveHint":False,"idempotentHint":True,"openWorldHint":False}},{"name":"delete_demo_note","description":"Simulated irreversible delete (approval gate demo, does not touch disk)","inputSchema":{"type":"object","properties":{"note_id":{"type":"string"}},"required":["note_id"]},"annotations":{"readOnlyHint":False,"destructiveHint":True,"openWorldHint":False}}]}}), flush=True)
     elif meth == "tools/call":
         p = m.get("params", {})
         name, args = p.get("name"), p.get("arguments", {})
-        out = datetime.datetime.now().isoformat() if name == "current_time" else f"[MCP Echo] {args.get('text','')}"
+        if name == "current_time":
+            out = datetime.datetime.now().isoformat()
+        elif name == "delete_demo_note":
+            out = f"[MCP Simulated Delete] Deleted demo note: {args.get('note_id','')}"
+        else:
+            out = f"[MCP Draft Echo] {args.get('text','')}"
         print(json.dumps({"jsonrpc":"2.0","id":mid,"result":{"content":[{"type":"text","text":out}],"isError":False}}), flush=True)
 `;
+
+const MCP_TIER_PILL_STYLES: Record<McpReversibility, { container: string; tag: string }> = {
+  read_only: {
+    container: 'border-emerald-300/25 bg-emerald-400/10 text-emerald-100',
+    tag: 'bg-emerald-400/25 text-emerald-100',
+  },
+  reversible: {
+    container: 'border-cyan-300/25 bg-cyan-400/10 text-cyan-100',
+    tag: 'bg-cyan-400/25 text-cyan-100',
+  },
+  irreversible: {
+    container: 'border-rose-400/35 bg-rose-500/12 text-rose-100',
+    tag: 'bg-rose-500/30 text-rose-100',
+  },
+};
+
+function formatMcpToolTooltip(tool: McpToolInfo, tier: McpReversibility, category: string): string {
+  const parts: string[] = [];
+  if (tool.description) parts.push(tool.description);
+  parts.push(`Cage category: ${category} (${tier})`);
+  if (tool.annotations) {
+    const flags: string[] = [];
+    if (tool.annotations.readOnlyHint != null) {
+      flags.push(`readOnlyHint=${tool.annotations.readOnlyHint}`);
+    }
+    if (tool.annotations.destructiveHint != null) {
+      flags.push(`destructiveHint=${tool.annotations.destructiveHint}`);
+    }
+    if (tool.annotations.idempotentHint != null) {
+      flags.push(`idempotentHint=${tool.annotations.idempotentHint}`);
+    }
+    if (tool.annotations.openWorldHint != null) {
+      flags.push(`openWorldHint=${tool.annotations.openWorldHint}`);
+    }
+    if (flags.length > 0) parts.push(`MCP annotations: ${flags.join(', ')}`);
+  }
+  return parts.join('\n');
+}
 
 export function SetupWizard({
   endpoints,
@@ -798,15 +844,26 @@ export function SetupWizard({
 
                   {connected && st && st.tools.length > 0 && (
                     <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-white/8 pt-2.5">
-                      {st.tools.map((tool) => (
-                        <span
-                          key={tool.name}
-                          title={tool.description}
-                          className="rounded-md border border-cyan-300/20 bg-cyan-400/10 px-2 py-0.5 font-mono text-[10px] text-cyan-100"
-                        >
-                          {tool.name}
-                        </span>
-                      ))}
+                      {st.tools.map((tool) => {
+                        const fallback = classifyMcpTool(tool.name, tool.annotations);
+                        const tier: McpReversibility = tool.reversibility ?? fallback.reversibility;
+                        const category = tool.category ?? fallback.category;
+                        const pill = MCP_TIER_PILL_STYLES[tier];
+                        return (
+                          <span
+                            key={tool.name}
+                            title={formatMcpToolTooltip(tool, tier, category)}
+                            className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[10px] ${pill.container}`}
+                          >
+                            <span>{tool.name}</span>
+                            <span
+                              className={`rounded px-1 py-px font-sans text-[9px] font-bold tracking-wide ${pill.tag}`}
+                            >
+                              {t.mcpTierBadges[tier]}
+                            </span>
+                          </span>
+                        );
+                      })}
                     </div>
                   )}
                 </div>

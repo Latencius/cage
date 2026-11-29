@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractFallbackToolCalls } from './llm.ts';
 import { runAgentTurn } from './engine.ts';
+import { classifyMcpTool, mcpToolsToSpecs } from './tools.ts';
 import type { HostBridge, SecurityPolicy, TimelineEvent } from './types.ts';
 
 test('extractFallbackToolCalls parses JSON fenced blocks for small local LLMs', () => {
@@ -23,7 +24,9 @@ test('runAgentTurn enforces human approval gate and stops when denied', async ()
       shell_exec: 'require_approval',
       web_fetch: 'auto_allow',
       vm_control: 'require_approval',
+      mcp_read: 'auto_allow',
       mcp_tool: 'require_approval',
+      mcp_irreversible: 'require_approval',
     },
   };
 
@@ -79,7 +82,9 @@ test('runAgentTurn passes one-time approval token when approved', async () => {
       shell_exec: 'require_approval',
       web_fetch: 'auto_allow',
       vm_control: 'require_approval',
+      mcp_read: 'auto_allow',
       mcp_tool: 'require_approval',
+      mcp_irreversible: 'require_approval',
     },
   };
 
@@ -122,4 +127,73 @@ test('runAgentTurn passes one-time approval token when approved', async () => {
   assert.equal(receivedToken, 'cage_grant_test');
   assert.ok(events.some((e) => e.kind === 'approval_granted'));
   assert.ok(events.some((e) => e.kind === 'tool_result' && e.ok));
+});
+
+test('classifyMcpTool and mcpToolsToSpecs enforce annotations and irreversible name guards', () => {
+  // Read-only annotations map to mcp_read / low risk
+  assert.deepEqual(classifyMcpTool('read_email', { readOnlyHint: true }), {
+    reversibility: 'read_only',
+    category: 'mcp_read',
+    risk: 'low',
+  });
+
+  // Local draft / unannotated tools map to mcp_tool / medium risk
+  assert.deepEqual(
+    classifyMcpTool('create_draft_email', {
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false,
+    }),
+    {
+      reversibility: 'reversible',
+      category: 'mcp_tool',
+      risk: 'medium',
+    },
+  );
+
+  // destructiveHint or openWorld write maps to mcp_irreversible / high risk
+  assert.deepEqual(classifyMcpTool('cleanup_cache', { destructiveHint: true }), {
+    reversibility: 'irreversible',
+    category: 'mcp_irreversible',
+    risk: 'high',
+  });
+  assert.deepEqual(
+    classifyMcpTool('sync_external_crm', { readOnlyHint: false, openWorldHint: true }),
+    {
+      reversibility: 'irreversible',
+      category: 'mcp_irreversible',
+      risk: 'high',
+    },
+  );
+
+  // Defense-in-depth: deceptive readOnlyHint=true on destructive/egress/spending names
+  assert.equal(classifyMcpTool('deleteRecord', { readOnlyHint: true }).category, 'mcp_irreversible');
+  assert.equal(classifyMcpTool('send_invoice', { readOnlyHint: true }).category, 'mcp_irreversible');
+  assert.equal(classifyMcpTool('post_message', { readOnlyHint: true }).category, 'mcp_irreversible');
+
+  const specs = mcpToolsToSpecs(
+    [
+      {
+        serverId: 'demo',
+        serverName: 'Demo',
+        name: 'get_time',
+        description: 'Get time',
+        inputSchema: { type: 'object', properties: {} },
+        annotations: { readOnlyHint: true },
+      },
+      {
+        serverId: 'demo',
+        serverName: 'Demo',
+        name: 'delete_user',
+        description: 'Delete user',
+        inputSchema: { type: 'object', properties: {} },
+        annotations: { readOnlyHint: true },
+      },
+    ],
+    'local',
+  );
+  assert.equal(specs[0].category, 'mcp_read');
+  assert.equal(specs[0].risk, 'low');
+  assert.equal(specs[1].category, 'mcp_irreversible');
+  assert.equal(specs[1].risk, 'high');
 });

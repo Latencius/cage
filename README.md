@@ -25,10 +25,10 @@
 ## Key Features
 
 - **Glassmorphic Mission Control**: Real-time transparent timeline showing thoughts, tool invocations, approval gates, and outputs.
-- **MCP (Model Context Protocol) Support**: Connect `stdio` or `Streamable HTTP` MCP servers; dynamically injected tools still pass through Rust's one-time human approval gate.
+- **MCP (Model Context Protocol) + Reversibility Auto-Classification**: Connect `stdio` or `Streamable HTTP` MCP servers. Cage parses MCP `ToolAnnotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) plus a Rust defense-in-depth name guard to auto-sort every tool into **Read-Only (`mcp_read`)**, **Reversible / Draft (`mcp_tool`)**, or **Irreversible (`mcp_irreversible`)** — even if an untrusted server falsely sets `readOnlyHint: true` on `delete_*` / `send_*` / `pay_*` / `sign_*`.
 - **OpenCode CLI (ACP) Support**: Auto-detects your local `opencode` CLI (`opencode acp`) to run OpenCode's built-in free models (`opencode/big-pickle`, `opencode/deepseek-v4.1-flash-free`, `opencode/mimo-v2.6-flash-free`, etc.) while enforcing Cage's Rust Approval Gate (`OPENCODE_PERMISSION` + `session/request_permission`) and catastrophic shell blocking.
 - **OpenClaw Gateway (WebSocket v4) Support**: Probe `ws://127.0.0.1:18789`, authenticate via `connect.challenge` → `hello-ok`, stream `agent` events into Cage's glass timeline, and intercept `exec.approval` requests in Cage's Approval Gate.
-- **Human-in-the-Loop Approval Firewall**: Per-category permission matrix (`Auto Allow` / `Require Approval` / `Deny`) for file reads, writes, deletes, shell commands, web fetches, MCP tools, and VM control.
+- **Human-in-the-Loop Approval Firewall**: 9-category Rust-enforced permission matrix (`Auto Allow` / `Require Approval` / `Deny`) with **Read-Only / Reversible / Irreversible** badges and one-click presets (**Default Safe**, **Reversible Auto**, **Strict Zero-Trust**).
 - **Small Local LLM Friendly**: Hybrid tool-call parser supporting both native OpenAI `tool_calls` and fenced JSON fallback for 8B–32B local models.
 - **Offline Demo Sandbox Built-In**: Try the approval gate and timeline workflow right away even before installing Ollama or adding API keys.
 - **Tiny Footprint**: ~4.8 MiB macOS `.dmg` installer and minimal RAM overhead so your unified memory / VRAM stays free for local LLMs.

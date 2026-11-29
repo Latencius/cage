@@ -26,7 +26,7 @@
 - **Local 🟢 / Isolated VM 🛡️ 一键混合切换**：
   - 日常任务在本地授权目录中免费高速执行
   - 高风险操作或浏览器自动巡检可一键切换至 **E2B Desktop** 一次性云端 Ubuntu 虚拟机，应用内嵌 noVNC 实时画面，并支持随时点击 **人工接管（Takeover）** 介入操作
-- **MCP (Model Context Protocol) 扩展**：支持 `stdio` 与 `Streamable HTTP` MCP 服务器，所有外部 MCP 工具调用同样经过 Rust 一次性审批令牌保护。
+- **MCP (Model Context Protocol) 扩展 + 可逆 / 不可逆自动分级**：支持 `stdio` 与 `Streamable HTTP` MCP 服务器。自动解析 MCP `ToolAnnotations`（`readOnlyHint` / `destructiveHint` / `idempotentHint` / `openWorldHint`）并结合 Rust 名称防护，将外部工具分为 **只读 (`mcp_read`) / 可逆草稿 (`mcp_tool`) / 不可逆 (`mcp_irreversible`)** 三级（即使不受信任的服务器将 `delete_*` / `send_*` / `pay_*` / `sign_*` 伪装为 `readOnlyHint: true` 也会强制拦截），安全面板支持一键切换 **默认安全 / 可逆自动·不可逆审批 / 严格零信任** 预设。
 - **OpenCode CLI 集成 (ACP)**：自动检测本地 `opencode` CLI（`opencode acp`），在 Cage 的 Rust 审批网关（`OPENCODE_PERMISSION` + `session/request_permission`）与危险命令拦截保护下直接运行免费模型（`opencode/big-pickle`、`deepseek-v4.1-flash-free`、`mimo-v2.6-flash-free` 等）。
 - **OpenClaw Gateway 连接 (WebSocket v4)**：支持探测 `ws://127.0.0.1:18789`、`connect.challenge` → `hello-ok` 握手、实时事件流与人工审批拦截。
 - **超轻量 Tauri v2 与毛玻璃 UI**：

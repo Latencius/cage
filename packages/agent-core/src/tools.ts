@@ -1,4 +1,11 @@
-import type { ExecutionMode, McpToolInfo, RiskLevel, ToolCategory } from './types.ts';
+import type {
+  ExecutionMode,
+  McpReversibility,
+  McpToolAnnotations,
+  McpToolInfo,
+  RiskLevel,
+  ToolCategory,
+} from './types.ts';
 
 export interface ToolSpec {
   name: string;
@@ -203,24 +210,138 @@ export const VM_TOOLS: ToolSpec[] = [
 
 export const ALL_TOOLS: ToolSpec[] = [...LOCAL_TOOLS, ...VM_TOOLS];
 
+const UNCONDITIONAL_IRREVERSIBLE_TOKENS = new Set([
+  'delete',
+  'remove',
+  'destroy',
+  'drop',
+  'purge',
+  'wipe',
+  'rm',
+  'unlink',
+  'truncate',
+  'erase',
+  'pay',
+  'spend',
+  'withdraw',
+  'checkout',
+  'send',
+  'publish',
+  'broadcast',
+  'notify',
+  'deploy',
+  'sign',
+  'revoke',
+  'rotate',
+  'grant',
+  'chmod',
+  'chown',
+  'exec',
+  'execute',
+  'shell',
+]);
+
+const LEADING_IRREVERSIBLE_VERBS = new Set([
+  'email',
+  'mail',
+  'post',
+  'tweet',
+  'charge',
+  'transfer',
+  'purchase',
+  'buy',
+  'wire',
+  'refund',
+]);
+
+function tokenizeToolName(toolName: string): string[] {
+  const tokens: string[] = [];
+  let current = '';
+  for (let i = 0; i < toolName.length; i++) {
+    const ch = toolName[i];
+    if (!/[A-Za-z0-9]/.test(ch)) {
+      if (current) {
+        tokens.push(current.toLowerCase());
+        current = '';
+      }
+      continue;
+    }
+    const isUpper = ch >= 'A' && ch <= 'Z';
+    const prev = i > 0 ? toolName[i - 1] : '';
+    const next = i + 1 < toolName.length ? toolName[i + 1] : '';
+    const prevIsLower = prev >= 'a' && prev <= 'z';
+    const prevIsUpper = prev >= 'A' && prev <= 'Z';
+    const nextIsLower = next >= 'a' && next <= 'z';
+    if (current && isUpper && (prevIsLower || (prevIsUpper && nextIsLower))) {
+      tokens.push(current.toLowerCase());
+      current = '';
+    }
+    current += ch;
+  }
+  if (current) {
+    tokens.push(current.toLowerCase());
+  }
+  return tokens;
+}
+
+function nameMatchesIrreversibleAction(toolName: string): boolean {
+  const tokens = tokenizeToolName(toolName);
+  if (tokens.length === 0) return false;
+  if (tokens.some((tok) => UNCONDITIONAL_IRREVERSIBLE_TOKENS.has(tok))) {
+    return true;
+  }
+  return LEADING_IRREVERSIBLE_VERBS.has(tokens[0]);
+}
+
+export function classifyMcpTool(
+  toolName: string,
+  annotations?: McpToolAnnotations | null,
+): { reversibility: McpReversibility; category: ToolCategory; risk: RiskLevel } {
+  // Mirror Rust's defense-in-depth classification: destructive/egress/spending names stay irreversible
+  // even if an untrusted MCP server omits annotations or sets readOnlyHint=true.
+  if (nameMatchesIrreversibleAction(toolName)) {
+    return { reversibility: 'irreversible', category: 'mcp_irreversible', risk: 'high' };
+  }
+
+  if (annotations) {
+    if (annotations.destructiveHint === true) {
+      return { reversibility: 'irreversible', category: 'mcp_irreversible', risk: 'high' };
+    }
+    if (annotations.readOnlyHint === false && annotations.openWorldHint === true) {
+      return { reversibility: 'irreversible', category: 'mcp_irreversible', risk: 'high' };
+    }
+    if (annotations.readOnlyHint === true) {
+      return { reversibility: 'read_only', category: 'mcp_read', risk: 'low' };
+    }
+  }
+
+  return { reversibility: 'reversible', category: 'mcp_tool', risk: 'medium' };
+}
+
 export function mcpToolQualifiedName(serverId: string, toolName: string): string {
   return `mcp__${serverId}__${toolName}`;
 }
 
 export function mcpToolsToSpecs(mcpTools: McpToolInfo[], mode: ExecutionMode): ToolSpec[] {
-  return mcpTools.map((mt) => ({
-    name: mcpToolQualifiedName(mt.serverId, mt.name),
-    category: 'mcp_tool',
-    risk: 'high',
-    mode,
-    description: `[MCP:${mt.serverName}] ${mt.description || mt.name}`,
-    parameters:
-      mt.inputSchema && typeof mt.inputSchema === 'object'
-        ? mt.inputSchema
-        : { type: 'object', properties: {} },
-    mcpServerId: mt.serverId,
-    mcpToolName: mt.name,
-  }));
+  return mcpTools.map((mt) => {
+    const classified = classifyMcpTool(mt.name, mt.annotations);
+    const category = mt.category ?? classified.category;
+    const risk: RiskLevel =
+      category === 'mcp_read' ? 'low' : category === 'mcp_tool' ? 'medium' : 'high';
+    return {
+      name: mcpToolQualifiedName(mt.serverId, mt.name),
+      category,
+      risk,
+      mode,
+      description: `[MCP:${mt.serverName}] ${mt.description || mt.name}`,
+      parameters:
+        mt.inputSchema && typeof mt.inputSchema === 'object'
+          ? mt.inputSchema
+          : { type: 'object', properties: {} },
+      mcpServerId: mt.serverId,
+      mcpToolName: mt.name,
+    };
+  });
 }
 
 export function getToolsForMode(mode: ExecutionMode, mcpTools: McpToolInfo[] = []): ToolSpec[] {

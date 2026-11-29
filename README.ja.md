@@ -26,7 +26,7 @@
 - **Local 🟢 / Isolated VM 🛡️ ハイブリッド切替**:
   - 日常作業はローカル許可フォルダ内で無料＆高速に実行
   - ブラウザ自律巡回や危険な検証はトグル1つで **E2B Desktop** の使い捨てUbuntu VMに逃がし、アプリ内ライブ映像（noVNC）を見守りつつ必要時に「手動操作（Takeover）」で介入可能
-- **MCP (Model Context Protocol) 連携**: `stdio` / `Streamable HTTP` の両方式に対応。外部 MCP サーバーのツールも Rust のワンタイム承認トークンで安全に保護します。
+- **MCP (Model Context Protocol) 連携 + 可逆 / 不可逆の自動分類**: `stdio` / `Streamable HTTP` の両方式に対応。MCP `ToolAnnotations`（`readOnlyHint` / `destructiveHint` / `idempotentHint` / `openWorldHint`）と Rust 側のツール名多層防御により、全ツールを **読み取り専用 (`mcp_read`) / 可逆・下書き (`mcp_tool`) / 不可逆 (`mcp_irreversible`)** へ自動仕分け（`delete_*` / `send_*` / `pay_*` / `sign_*` 等が `readOnlyHint: true` と偽装されても強制的に不可逆扱い）。安全装置タブには **標準セーフ / 可逆は自動・不可逆は承認 / 厳格ゼロトラスト** のワンクリックプリセットも搭載。
 - **OpenCode CLI 連携 (ACP)**: ローカルの `opencode` CLI（`opencode acp`）を自動検知し、`opencode/big-pickle` / `deepseek-v4.1-flash-free` / `mimo-v2.6-flash-free` などの無料モデルを Cage の Rust 承認ゲート（`OPENCODE_PERMISSION` + `session/request_permission`）＆危険コマンド遮断の保護下で実行できます。
 - **OpenClaw Gateway 接続 (WebSocket v4)**: `ws://127.0.0.1:18789` を自動検知し、`connect.challenge` → `hello-ok` ハンドシェイク、リアルタイム `agent` ストリーミング、承認要求（`exec.approval`）の横取り承認に対応します。
 - **超軽量 Tauri v2 & Liquid Glass UI**:

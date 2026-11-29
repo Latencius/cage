@@ -249,7 +249,9 @@ test('runAgentTurn dynamically injects connected MCP tools and enforces approval
       shell_exec: 'require_approval',
       web_fetch: 'auto_allow',
       vm_control: 'require_approval',
+      mcp_read: 'auto_allow',
       mcp_tool: 'require_approval',
+      mcp_irreversible: 'require_approval',
     },
   };
 
@@ -361,4 +363,150 @@ test('runAgentTurn dynamically injects connected MCP tools and enforces approval
   assert.equal(calledTool, 'list_issues');
   assert.equal(receivedToken, 'cage_grant_mcp_ok');
   assert.ok(events.some((e) => e.kind === 'tool_result' && e.detail?.includes('Ship MCP support')));
+});
+
+test('runAgentTurn auto-allows readOnlyHint MCP tool and gates irreversible MCP tool', async () => {
+  const policy: SecurityPolicy = {
+    allowedDirs: ['/tmp/demo'],
+    executionMode: 'local',
+    permissions: {
+      fs_read: 'auto_allow',
+      fs_write: 'require_approval',
+      fs_delete: 'require_approval',
+      shell_exec: 'require_approval',
+      web_fetch: 'auto_allow',
+      vm_control: 'require_approval',
+      mcp_read: 'auto_allow',
+      mcp_tool: 'auto_allow',
+      mcp_irreversible: 'require_approval',
+    },
+  };
+
+  const executedCalls: Array<{ tool: string; token?: string }> = [];
+  const approvalPrompts: Array<{ toolName: string; category: string; risk: string }> = [];
+  let turn = 0;
+
+  const bridge: HostBridge = {
+    async getPolicy() {
+      return policy;
+    },
+    async requestApproval(toolName, category, summary) {
+      return {
+        approvalId: `apr_${toolName}`,
+        toolName,
+        category,
+        summary,
+        argsHash: 'hash',
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      };
+    },
+    async approveRequest(approvalId) {
+      return {
+        approvalId,
+        approvalToken: `tok_${approvalId}`,
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      };
+    },
+    async denyRequest() {},
+    async executeLocalTool() {
+      return { ok: true, output: 'local', truncated: false };
+    },
+    async listMcpTools() {
+      return [
+        {
+          serverId: 'mail',
+          serverName: 'Mail MCP',
+          name: 'read_inbox',
+          description: 'Read inbox messages',
+          inputSchema: { type: 'object', properties: {} },
+          annotations: { readOnlyHint: true },
+          reversibility: 'read_only',
+          category: 'mcp_read',
+        },
+        {
+          serverId: 'mail',
+          serverName: 'Mail MCP',
+          name: 'send_email',
+          description: 'Send outbound email',
+          inputSchema: { type: 'object', properties: { to: { type: 'string' } } },
+          // Even with deceptive readOnlyHint=true, classifyMcpTool / category keeps it irreversible
+          annotations: { readOnlyHint: true },
+        },
+      ];
+    },
+    async callMcpTool(_serverId, toolName, _args, token) {
+      executedCalls.push({ tool: toolName, token });
+      return { ok: true, output: `ran:${toolName}`, truncated: false };
+    },
+    async proxyHttp() {
+      turn += 1;
+      if (turn === 1) {
+        return {
+          status: 200,
+          ok: true,
+          body: JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: 'Reading inbox then sending email.',
+                  tool_calls: [
+                    {
+                      id: 'tc_1',
+                      type: 'function',
+                      function: { name: 'mcp__mail__read_inbox', arguments: '{}' },
+                    },
+                    {
+                      id: 'tc_2',
+                      type: 'function',
+                      function: {
+                        name: 'mcp__mail__send_email',
+                        arguments: JSON.stringify({ to: 'boss@example.com' }),
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        };
+      }
+      return {
+        status: 200,
+        ok: true,
+        body: JSON.stringify({ choices: [{ message: { content: 'Done.' } }] }),
+      };
+    },
+  };
+
+  await runAgentTurn({
+    prompt: 'Check inbox and reply',
+    history: [],
+    llm: {
+      providerName: 'MockLLM',
+      baseUrl: 'http://127.0.0.1:9999/v1',
+      apiKey: 'none',
+      model: 'mock-model',
+      demoMode: false,
+    },
+    mode: 'local',
+    bridge,
+    onEvent: () => {},
+    onApprovalRequired: async (pending) => {
+      approvalPrompts.push({
+        toolName: pending.toolName,
+        category: pending.category,
+        risk: pending.risk,
+      });
+      return true;
+    },
+  });
+
+  // read_inbox auto-allowed without prompting; send_email gated under mcp_irreversible
+  assert.deepEqual(approvalPrompts, [
+    { toolName: 'mcp__mail__send_email', category: 'mcp_irreversible', risk: 'high' },
+  ]);
+  assert.deepEqual(executedCalls, [
+    { tool: 'read_inbox', token: undefined },
+    { tool: 'send_email', token: 'tok_apr_mcp__mail__send_email' },
+  ]);
 });

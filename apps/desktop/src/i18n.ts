@@ -1,4 +1,4 @@
-import type { PermissionLevel, ToolCategory } from '@cage/agent-core';
+import type { McpReversibility, PermissionLevel, ToolCategory } from '@cage/agent-core';
 
 export type Locale = 'en' | 'ja' | 'zh';
 
@@ -122,6 +122,7 @@ export interface DesktopMessages {
     mcpConnect: string;
     mcpDisconnect: string;
     mcpToolsCount: (n: number) => string;
+    mcpTierBadges: Record<McpReversibility, string>;
   };
   safety: {
     foldersTitle: string;
@@ -131,6 +132,13 @@ export interface DesktopMessages {
     removeFolderTitle: string;
     matrixTitle: string;
     matrixDesc: string;
+    presetsLabel: string;
+    presets: {
+      balanced: string;
+      reversible_auto: string;
+      strict: string;
+    };
+    reversibility: Record<McpReversibility, string>;
     levels: Record<PermissionLevel, string>;
     tools: Record<ToolCategory, { label: string; desc: string }>;
     auditTitle: (count: number) => string;
@@ -261,6 +269,11 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
       mcpConnect: 'Connect',
       mcpDisconnect: 'Disconnect',
       mcpToolsCount: (n) => `${n} tools`,
+      mcpTierBadges: {
+        read_only: 'READ',
+        reversible: 'REV',
+        irreversible: 'IRREV',
+      },
     },
     safety: {
       foldersTitle: 'Allowed Workspace Folders (Rust Physical Sandbox)',
@@ -272,7 +285,18 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
       removeFolderTitle: 'Remove from allowed list',
       matrixTitle: 'Tool Permission Firewall',
       matrixDesc:
-        'Categories set to "Require Approval" are physically locked in Rust until you approve each call.',
+        'Categories set to "Require Approval" are physically locked in Rust until you approve each call. MCP tools are auto-sorted by MCP ToolAnnotations + name guards.',
+      presetsLabel: 'Presets:',
+      presets: {
+        balanced: 'Default Safe',
+        reversible_auto: 'Reversible Auto',
+        strict: 'Strict Zero-Trust',
+      },
+      reversibility: {
+        read_only: 'Read-Only',
+        reversible: 'Reversible',
+        irreversible: 'Irreversible',
+      },
       levels: {
         auto_allow: 'Auto Allow',
         require_approval: 'Require Approval',
@@ -303,9 +327,17 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
           label: 'Isolated VM Control (Computer Use)',
           desc: 'Clicks, typing, app launches, and Bash inside the E2B cloud VM',
         },
+        mcp_read: {
+          label: 'MCP Read-Only Tools (readOnlyHint)',
+          desc: 'MCP tools marked readOnlyHint=true with safe non-destructive names',
+        },
         mcp_tool: {
-          label: 'External MCP Server Tools',
-          desc: 'Calls to connected stdio / HTTP Model Context Protocol servers (approval recommended)',
+          label: 'MCP Reversible / Draft Tools',
+          desc: 'Local drafts, reversible updates, or unannotated MCP server tools',
+        },
+        mcp_irreversible: {
+          label: 'MCP Irreversible / Destructive / Send Tools',
+          desc: 'MCP tools with destructiveHint=true, open-world writes, or delete/pay/sign/send names (approval strongly recommended)',
         },
       },
       auditTitle: (count) => `Rust Security Audit Log (${count} entries)`,
@@ -433,6 +465,11 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
       mcpConnect: '接続',
       mcpDisconnect: '切断',
       mcpToolsCount: (n) => `${n} ツール`,
+      mcpTierBadges: {
+        read_only: 'READ',
+        reversible: '可逆',
+        irreversible: '不可逆',
+      },
     },
     safety: {
       foldersTitle: 'アクセス許可フォルダ（Rust物理サンドボックス）',
@@ -444,7 +481,18 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
       removeFolderTitle: '許可リストから削除',
       matrixTitle: 'ツール別・承認ファイアウォール設定',
       matrixDesc:
-        '「毎回承認」に設定された操作は、あなたが承認ボタンを押すまで Rust バックエンドが物理的に実行をロックします。',
+        '「毎回承認」に設定された操作は、あなたが承認ボタンを押すまで Rust バックエンドが物理的に実行をロックします。MCPツールは ToolAnnotations とツール名ガードで自動仕分けされます。',
+      presetsLabel: 'プリセット:',
+      presets: {
+        balanced: '標準セーフ',
+        reversible_auto: '可逆は自動・不可逆は承認',
+        strict: '厳格ゼロトラスト',
+      },
+      reversibility: {
+        read_only: '読み取り専用',
+        reversible: '可逆 / 下書き',
+        irreversible: '不可逆',
+      },
       levels: {
         auto_allow: '自動許可',
         require_approval: '毎回承認',
@@ -475,9 +523,17 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
           label: '隔離VM操作 (Computer Use)',
           desc: 'E2BクラウドVM上での画面クリック・文字入力・アプリ起動・Bash実行',
         },
+        mcp_read: {
+          label: 'MCP 読み取り専用ツール (readOnlyHint)',
+          desc: 'readOnlyHint=true かつ非破壊な外部MCPツール（参照・一覧・検索など）',
+        },
         mcp_tool: {
-          label: '外部 MCP サーバーツール',
-          desc: '接続中の stdio / HTTP MCP サーバーへの tools/call 実行（毎回承認を推奨）',
+          label: 'MCP 可逆・下書きツール',
+          desc: 'やり直し可能な下書き作成や、アノテーション未指定の一般MCPツール',
+        },
+        mcp_irreversible: {
+          label: 'MCP 不可逆・破壊・外部送信ツール',
+          desc: 'destructiveHint=true、外部世界への書き込み、または delete/pay/sign/send を含むMCPツール（毎回承認を強く推奨）',
         },
       },
       auditTitle: (count) => `Rust セキュリティ監査ログ（最新 ${count} 件）`,
@@ -599,6 +655,11 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
       mcpConnect: '连接',
       mcpDisconnect: '断开',
       mcpToolsCount: (n) => `${n} 个工具`,
+      mcpTierBadges: {
+        read_only: '只读',
+        reversible: '可逆',
+        irreversible: '不可逆',
+      },
     },
     safety: {
       foldersTitle: '授权工作目录（Rust 物理沙盒）',
@@ -609,7 +670,19 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
         '尚未配置授权目录（默认安全拒绝状态）。请点击「添加目录」选择一个工作区。',
       removeFolderTitle: '从授权列表移除',
       matrixTitle: '工具权限审批防火墙',
-      matrixDesc: '设为「每次审批」的操作在您点击允许前将被 Rust 后端物理锁定。',
+      matrixDesc:
+        '设为「每次审批」的操作在您点击允许前将被 Rust 后端物理锁定。MCP 工具将根据 ToolAnnotations 与名称防护自动分级。',
+      presetsLabel: '预设策略:',
+      presets: {
+        balanced: '默认安全',
+        reversible_auto: '可逆自动·不可逆审批',
+        strict: '严格零信任',
+      },
+      reversibility: {
+        read_only: '只读',
+        reversible: '可逆 / 草稿',
+        irreversible: '不可逆',
+      },
       levels: {
         auto_allow: '自动允许',
         require_approval: '每次审批',
@@ -640,9 +713,17 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
           label: '隔离 VM 控制 (Computer Use)',
           desc: '在 E2B 云端虚拟桌面中点击、输入、启动应用或运行 Bash',
         },
+        mcp_read: {
+          label: 'MCP 只读工具 (readOnlyHint)',
+          desc: '声明 readOnlyHint=true 且名称安全的外部 MCP 查询工具',
+        },
         mcp_tool: {
-          label: '外部 MCP 服务器工具',
-          desc: '调用已连接的 stdio / HTTP MCP 服务器工具（建议开启审批）',
+          label: 'MCP 可逆与草稿工具',
+          desc: '可撤销的草稿写入或未声明注解的通用 MCP 工具',
+        },
+        mcp_irreversible: {
+          label: 'MCP 不可逆 / 破坏 / 外发工具',
+          desc: 'destructiveHint=true、外部世界写入，或名称含 delete/pay/sign/send 的 MCP 工具（强烈建议审批）',
         },
       },
       auditTitle: (count) => `Rust 安全审计日志（共 ${count} 条）`,

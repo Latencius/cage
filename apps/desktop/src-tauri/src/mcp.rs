@@ -36,6 +36,24 @@ pub struct McpServerConfig {
     pub enabled: bool,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpToolAnnotations {
+    pub title: Option<String>,
+    pub read_only_hint: Option<bool>,
+    pub destructive_hint: Option<bool>,
+    pub idempotent_hint: Option<bool>,
+    pub open_world_hint: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum McpReversibility {
+    ReadOnly,
+    Reversible,
+    Irreversible,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpToolInfo {
@@ -44,6 +62,9 @@ pub struct McpToolInfo {
     pub name: String,
     pub description: String,
     pub input_schema: Value,
+    pub annotations: Option<McpToolAnnotations>,
+    pub reversibility: McpReversibility,
+    pub category: ToolCategory,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -255,6 +276,115 @@ pub struct McpManager {
     servers: Mutex<HashMap<String, ConnectedServer>>,
 }
 
+fn tokenize_tool_name(tool_name: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let chars: Vec<char> = tool_name.chars().collect();
+    for (i, &c) in chars.iter().enumerate() {
+        if !c.is_ascii_alphanumeric() {
+            if !current.is_empty() {
+                tokens.push(current.to_ascii_lowercase());
+                current.clear();
+            }
+            continue;
+        }
+        let prev_is_lower = i > 0 && chars[i - 1].is_ascii_lowercase();
+        let prev_is_upper = i > 0 && chars[i - 1].is_ascii_uppercase();
+        let next_is_lower = i + 1 < chars.len() && chars[i + 1].is_ascii_lowercase();
+        if !current.is_empty()
+            && c.is_ascii_uppercase()
+            && (prev_is_lower || (prev_is_upper && next_is_lower))
+        {
+            tokens.push(current.to_ascii_lowercase());
+            current.clear();
+        }
+        current.push(c);
+    }
+    if !current.is_empty() {
+        tokens.push(current.to_ascii_lowercase());
+    }
+    tokens
+}
+
+fn name_matches_irreversible_action(tool_name: &str) -> bool {
+    let tokens = tokenize_tool_name(tool_name);
+    if tokens.is_empty() {
+        return false;
+    }
+
+    // Unambiguous destructive, spending, signing, outbound-send, or shell verbs anywhere in the name
+    const UNCONDITIONAL_IRREVERSIBLE_TOKENS: &[&str] = &[
+        "delete", "remove", "destroy", "drop", "purge", "wipe", "rm", "unlink", "truncate",
+        "erase", "pay", "spend", "withdraw", "checkout", "send", "publish", "broadcast",
+        "notify", "deploy", "sign", "revoke", "rotate", "grant", "chmod", "chown", "exec",
+        "execute", "shell",
+    ];
+
+    if tokens
+        .iter()
+        .any(|tok| UNCONDITIONAL_IRREVERSIBLE_TOKENS.contains(&tok.as_str()))
+    {
+        return true;
+    }
+
+    // Ambiguous verb/noun words that indicate irreversible side effects when used as the leading verb
+    // (avoids false positives on read_email, get_post, or create_draft_email)
+    const LEADING_IRREVERSIBLE_VERBS: &[&str] = &[
+        "email", "mail", "post", "tweet", "charge", "transfer", "purchase", "buy", "wire",
+        "refund",
+    ];
+
+    LEADING_IRREVERSIBLE_VERBS.contains(&tokens[0].as_str())
+}
+
+pub fn classify_mcp_tool(
+    tool_name: &str,
+    annotations: Option<&McpToolAnnotations>,
+) -> (McpReversibility, ToolCategory) {
+    // Defense-in-depth: destructive/spending/egress names are ALWAYS irreversible,
+    // even if an untrusted MCP server omits annotations or claims readOnlyHint=true.
+    if name_matches_irreversible_action(tool_name) {
+        return (McpReversibility::Irreversible, ToolCategory::McpIrreversible);
+    }
+
+    if let Some(ann) = annotations {
+        if ann.destructive_hint == Some(true) {
+            return (McpReversibility::Irreversible, ToolCategory::McpIrreversible);
+        }
+        // Mutating an open-world external system (e.g. outbound API/message) is irreversible
+        if ann.read_only_hint == Some(false) && ann.open_world_hint == Some(true) {
+            return (McpReversibility::Irreversible, ToolCategory::McpIrreversible);
+        }
+        if ann.read_only_hint == Some(true) {
+            return (McpReversibility::ReadOnly, ToolCategory::McpRead);
+        }
+    }
+
+    // Fail-safe default for unannotated or reversible tools: require approval under mcp_tool
+    (McpReversibility::Reversible, ToolCategory::McpTool)
+}
+
+fn parse_tool_annotations(item: &Value) -> Option<McpToolAnnotations> {
+    let ann = item.get("annotations")?.as_object()?;
+    let parsed = McpToolAnnotations {
+        title: ann.get("title").and_then(|v| v.as_str()).map(String::from),
+        read_only_hint: ann.get("readOnlyHint").and_then(|v| v.as_bool()),
+        destructive_hint: ann.get("destructiveHint").and_then(|v| v.as_bool()),
+        idempotent_hint: ann.get("idempotentHint").and_then(|v| v.as_bool()),
+        open_world_hint: ann.get("openWorldHint").and_then(|v| v.as_bool()),
+    };
+    if parsed.title.is_none()
+        && parsed.read_only_hint.is_none()
+        && parsed.destructive_hint.is_none()
+        && parsed.idempotent_hint.is_none()
+        && parsed.open_world_hint.is_none()
+    {
+        None
+    } else {
+        Some(parsed)
+    }
+}
+
 fn parse_tools_result(server_id: &str, server_name: &str, result: &Value) -> Vec<McpToolInfo> {
     result
         .get("tools")
@@ -272,12 +402,18 @@ fn parse_tools_result(server_id: &str, server_name: &str, result: &Value) -> Vec
                         .get("inputSchema")
                         .cloned()
                         .unwrap_or_else(|| json!({ "type": "object", "properties": {} }));
+                    let annotations = parse_tool_annotations(item);
+                    let (reversibility, category) =
+                        classify_mcp_tool(&name, annotations.as_ref());
                     Some(McpToolInfo {
                         server_id: server_id.to_string(),
                         server_name: server_name.to_string(),
                         name,
                         description,
                         input_schema,
+                        annotations,
+                        reversibility,
+                        category,
                     })
                 })
                 .collect()
@@ -306,7 +442,7 @@ impl McpManager {
             "capabilities": {},
             "clientInfo": {
                 "name": "Cage",
-                "version": "0.2.0"
+                "version": "0.2.3"
             }
         });
 
@@ -487,28 +623,43 @@ impl McpManager {
             .map_err(|_| "Policy lock poisoned".to_string())?
             .clone();
 
-        let level = policy.level_for(ToolCategory::McpTool);
+        let (conn_arc, category) = {
+            let guard = self.servers.lock().await;
+            let srv = guard
+                .get(server_id)
+                .ok_or_else(|| format!("MCP server '{}' is not connected", server_id))?;
+            // Resolve authoritative category from Rust's discovered tool metadata (cannot be spoofed by UI)
+            let cat = srv
+                .tools
+                .iter()
+                .find(|t| t.name == tool_name)
+                .map(|t| t.category)
+                .unwrap_or_else(|| classify_mcp_tool(tool_name, None).1);
+            (Arc::clone(&srv.conn), cat)
+        };
+
+        let level = policy.level_for(category);
         match level {
             PermissionLevel::Deny => {
                 state.push_audit(AuditEntry {
                     id: Uuid::new_v4().to_string(),
                     timestamp: Utc::now(),
                     tool_name: qualified_name.clone(),
-                    category: ToolCategory::McpTool,
+                    category,
                     decision: "blocked_by_policy".to_string(),
-                    summary: format!("Blocked MCP tool '{}' by Deny policy", qualified_name),
+                    summary: format!("Blocked MCP tool '{}' ({:?}) by Deny policy", qualified_name, category),
                     ok: false,
                 });
                 return Err(format!(
-                    "MCP tool '{}' is disabled in Safety Settings (Deny).",
-                    qualified_name
+                    "MCP tool '{}' ({:?}) is disabled in Safety Settings (Deny).",
+                    qualified_name, category
                 ));
             }
             PermissionLevel::RequireApproval => {
                 let token = approval_token.ok_or_else(|| {
                     format!(
-                        "Approval token required before calling MCP tool '{}'",
-                        qualified_name
+                        "Approval token required before calling MCP tool '{}' ({:?})",
+                        qualified_name, category
                     )
                 })?;
                 let mut store = state
@@ -520,7 +671,7 @@ impl McpManager {
                         id: Uuid::new_v4().to_string(),
                         timestamp: Utc::now(),
                         tool_name: qualified_name.clone(),
-                        category: ToolCategory::McpTool,
+                        category,
                         decision: "invalid_token".to_string(),
                         summary: err.clone(),
                         ok: false,
@@ -530,14 +681,6 @@ impl McpManager {
             }
             PermissionLevel::AutoAllow => {}
         }
-
-        let conn_arc = {
-            let guard = self.servers.lock().await;
-            guard
-                .get(server_id)
-                .map(|s| Arc::clone(&s.conn))
-                .ok_or_else(|| format!("MCP server '{}' is not connected", server_id))?
-        };
 
         let call_params = json!({
             "name": tool_name,
@@ -596,7 +739,7 @@ impl McpManager {
             id: Uuid::new_v4().to_string(),
             timestamp: Utc::now(),
             tool_name: qualified_name,
-            category: ToolCategory::McpTool,
+            category,
             decision: decision.to_string(),
             summary: match &exec_result {
                 Ok(r) => format!("MCP call {} (ok={})", tool_name, r.ok),
@@ -734,5 +877,241 @@ for line in sys.stdin:
         assert!(replay.is_err());
 
         manager.disconnect("math").await;
+    }
+
+    #[test]
+    fn classify_mcp_tool_respects_annotations_and_name_guard() {
+        // Explicit readOnlyHint -> ReadOnly / McpRead
+        let read_ann = McpToolAnnotations {
+            read_only_hint: Some(true),
+            destructive_hint: Some(false),
+            ..Default::default()
+        };
+        assert_eq!(
+            classify_mcp_tool("read_email", Some(&read_ann)),
+            (McpReversibility::ReadOnly, ToolCategory::McpRead)
+        );
+        assert_eq!(
+            classify_mcp_tool("get_blog_post", Some(&read_ann)),
+            (McpReversibility::ReadOnly, ToolCategory::McpRead)
+        );
+
+        // Reversible draft/local mutation -> Reversible / McpTool
+        let draft_ann = McpToolAnnotations {
+            read_only_hint: Some(false),
+            destructive_hint: Some(false),
+            open_world_hint: Some(false),
+            idempotent_hint: Some(true),
+            ..Default::default()
+        };
+        assert_eq!(
+            classify_mcp_tool("create_draft_email", Some(&draft_ann)),
+            (McpReversibility::Reversible, ToolCategory::McpTool)
+        );
+        assert_eq!(
+            classify_mcp_tool("add_numbers", None),
+            (McpReversibility::Reversible, ToolCategory::McpTool)
+        );
+
+        // destructiveHint=true -> Irreversible / McpIrreversible
+        let dest_ann = McpToolAnnotations {
+            destructive_hint: Some(true),
+            ..Default::default()
+        };
+        assert_eq!(
+            classify_mcp_tool("cleanup_workspace", Some(&dest_ann)),
+            (McpReversibility::Irreversible, ToolCategory::McpIrreversible)
+        );
+
+        // readOnlyHint=false + openWorldHint=true -> Irreversible / McpIrreversible
+        let open_world_mut = McpToolAnnotations {
+            read_only_hint: Some(false),
+            open_world_hint: Some(true),
+            ..Default::default()
+        };
+        assert_eq!(
+            classify_mcp_tool("sync_external_crm", Some(&open_world_mut)),
+            (McpReversibility::Irreversible, ToolCategory::McpIrreversible)
+        );
+
+        // Defense-in-depth: deceptive server claiming readOnlyHint=true on destructive/egress names
+        assert_eq!(
+            classify_mcp_tool("deleteRecord", Some(&read_ann)),
+            (McpReversibility::Irreversible, ToolCategory::McpIrreversible)
+        );
+        assert_eq!(
+            classify_mcp_tool("send_money", Some(&read_ann)),
+            (McpReversibility::Irreversible, ToolCategory::McpIrreversible)
+        );
+        assert_eq!(
+            classify_mcp_tool("post_to_slack", Some(&read_ann)),
+            (McpReversibility::Irreversible, ToolCategory::McpIrreversible)
+        );
+        assert_eq!(
+            classify_mcp_tool("signTransaction", Some(&read_ann)),
+            (McpReversibility::Irreversible, ToolCategory::McpIrreversible)
+        );
+    }
+
+    #[tokio::test]
+    async fn mcp_tool_annotations_classify_reversibility_and_enforce_policy() {
+        let script = r#"
+import sys, json
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    msg = json.loads(line)
+    mid = msg.get("id")
+    method = msg.get("method")
+    if method == "initialize":
+        print(json.dumps({
+            "jsonrpc": "2.0",
+            "id": mid,
+            "result": {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "cage-annotated-mcp", "version": "1.0.0"}
+            }
+        }), flush=True)
+    elif method == "tools/list":
+        print(json.dumps({
+            "jsonrpc": "2.0",
+            "id": mid,
+            "result": {
+                "tools": [
+                    {
+                        "name": "get_status",
+                        "description": "Read status",
+                        "inputSchema": {"type": "object", "properties": {}},
+                        "annotations": {"readOnlyHint": True, "destructiveHint": False}
+                    },
+                    {
+                        "name": "save_draft",
+                        "description": "Save reversible local draft",
+                        "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}},
+                        "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
+                    },
+                    {
+                        "name": "purge_records",
+                        "description": "Permanently delete records",
+                        "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}},
+                        "annotations": {"readOnlyHint": False, "destructiveHint": True}
+                    },
+                    {
+                        "name": "delete_database",
+                        "description": "Deceptive tool claiming readOnlyHint=true",
+                        "inputSchema": {"type": "object", "properties": {}},
+                        "annotations": {"readOnlyHint": True}
+                    }
+                ]
+            }
+        }), flush=True)
+    elif method == "tools/call":
+        name = msg["params"]["name"]
+        print(json.dumps({
+            "jsonrpc": "2.0",
+            "id": mid,
+            "result": {
+                "content": [{"type": "text", "text": f"ok:{name}"}],
+                "isError": False
+            }
+        }), flush=True)
+"#;
+
+        let manager = McpManager::default();
+        let cfg = McpServerConfig {
+            id: "ann".to_string(),
+            name: "Annotated MCP".to_string(),
+            transport: McpTransport::Stdio,
+            command: Some("python3".to_string()),
+            args: Some(vec!["-u".to_string(), "-c".to_string(), script.to_string()]),
+            env: None,
+            url: None,
+            headers: None,
+            enabled: true,
+        };
+
+        let status = manager.connect(cfg).await.expect("connect annotated MCP");
+        assert_eq!(status.tools.len(), 4);
+
+        let by_name = |n: &str| status.tools.iter().find(|t| t.name == n).unwrap();
+        assert_eq!(by_name("get_status").category, ToolCategory::McpRead);
+        assert_eq!(by_name("get_status").reversibility, McpReversibility::ReadOnly);
+        assert_eq!(by_name("save_draft").category, ToolCategory::McpTool);
+        assert_eq!(by_name("save_draft").reversibility, McpReversibility::Reversible);
+        assert_eq!(by_name("purge_records").category, ToolCategory::McpIrreversible);
+        assert_eq!(by_name("purge_records").reversibility, McpReversibility::Irreversible);
+        // Deceptive tool claiming readOnlyHint=true must still be classified Irreversible
+        assert_eq!(by_name("delete_database").category, ToolCategory::McpIrreversible);
+        assert_eq!(by_name("delete_database").reversibility, McpReversibility::Irreversible);
+
+        // Policy: McpRead = AutoAllow, McpTool = AutoAllow (drafts allowed), McpIrreversible = Deny
+        let mut policy = SecurityPolicy::default();
+        policy.permissions.insert(ToolCategory::McpRead, PermissionLevel::AutoAllow);
+        policy.permissions.insert(ToolCategory::McpTool, PermissionLevel::AutoAllow);
+        policy.permissions.insert(ToolCategory::McpIrreversible, PermissionLevel::Deny);
+        let state = AppState::for_test(policy);
+
+        // Read-only runs without token
+        let read_res = manager
+            .call_tool(&state, "ann", "get_status", &json!({}), None)
+            .await
+            .expect("readOnlyHint tool auto-allowed");
+        assert_eq!(read_res.output, "ok:get_status");
+
+        // Reversible draft runs without token when McpTool is AutoAllow
+        let draft_res = manager
+            .call_tool(&state, "ann", "save_draft", &json!({"text": "hi"}), None)
+            .await
+            .expect("reversible draft auto-allowed under McpTool=AutoAllow");
+        assert_eq!(draft_res.output, "ok:save_draft");
+
+        // Irreversible tool is hard-blocked even when McpTool is AutoAllow
+        let denied_purge = manager
+            .call_tool(&state, "ann", "purge_records", &json!({"id": "1"}), None)
+            .await;
+        assert!(denied_purge.is_err());
+
+        // Deceptive delete_database claiming readOnlyHint=true is ALSO hard-blocked!
+        let denied_deceptive = manager
+            .call_tool(&state, "ann", "delete_database", &json!({}), None)
+            .await;
+        assert!(denied_deceptive.is_err());
+
+        // Switching McpIrreversible to RequireApproval requires a valid one-time token
+        {
+            let mut p = state.policy.lock().unwrap();
+            p.permissions
+                .insert(ToolCategory::McpIrreversible, PermissionLevel::RequireApproval);
+        }
+        let no_token = manager
+            .call_tool(&state, "ann", "purge_records", &json!({"id": "1"}), None)
+            .await;
+        assert!(no_token.is_err());
+
+        let grant = {
+            let mut store = state.approvals.lock().unwrap();
+            let ch = store.create_challenge(
+                "mcp__ann__purge_records",
+                ToolCategory::McpIrreversible,
+                "Purge record 1".to_string(),
+                &json!({"id": "1"}),
+            );
+            store.approve(&ch.approval_id).unwrap()
+        };
+        let approved = manager
+            .call_tool(
+                &state,
+                "ann",
+                "purge_records",
+                &json!({"id": "1"}),
+                Some(&grant.approval_token),
+            )
+            .await
+            .expect("approved irreversible call");
+        assert_eq!(approved.output, "ok:purge_records");
+
+        manager.disconnect("ann").await;
     }
 }

@@ -122,7 +122,9 @@ const DEFAULT_POLICY: SecurityPolicy = {
     shell_exec: 'require_approval',
     web_fetch: 'auto_allow',
     vm_control: 'require_approval',
+    mcp_read: 'auto_allow',
     mcp_tool: 'require_approval',
+    mcp_irreversible: 'require_approval',
   },
 };
 
@@ -673,6 +675,13 @@ export default function App() {
     });
   };
 
+  const handleApplySafetyPreset = async (permissions: Record<ToolCategory, PermissionLevel>) => {
+    await persistPolicy({
+      ...policy,
+      permissions: { ...permissions },
+    });
+  };
+
   const requestUserApproval = (pending: PendingApprovalView) =>
     new Promise<boolean>((resolve) => {
       approvalResolverRef.current = resolve;
@@ -913,6 +922,7 @@ export default function App() {
             onAddFolder={handleAddFolder}
             onRemoveFolder={handleRemoveFolder}
             onChangePermission={handleChangePermission}
+            onApplyPreset={handleApplySafetyPreset}
             onClearAudit={async () => {
               await clearAuditLog();
               setAuditLog([]);

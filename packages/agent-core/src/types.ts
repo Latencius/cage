@@ -7,7 +7,9 @@ export type ToolCategory =
   | 'shell_exec'
   | 'web_fetch'
   | 'vm_control'
-  | 'mcp_tool';
+  | 'mcp_read'
+  | 'mcp_tool'
+  | 'mcp_irreversible';
 
 export type ExecutionMode = 'local' | 'isolated_vm';
 
@@ -82,12 +84,25 @@ export interface McpServerConfig {
   enabled: boolean;
 }
 
+export interface McpToolAnnotations {
+  title?: string | null;
+  readOnlyHint?: boolean | null;
+  destructiveHint?: boolean | null;
+  idempotentHint?: boolean | null;
+  openWorldHint?: boolean | null;
+}
+
+export type McpReversibility = 'read_only' | 'reversible' | 'irreversible';
+
 export interface McpToolInfo {
   serverId: string;
   serverName: string;
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  annotations?: McpToolAnnotations | null;
+  reversibility?: McpReversibility;
+  category?: ToolCategory;
 }
 
 export interface McpServerStatus {

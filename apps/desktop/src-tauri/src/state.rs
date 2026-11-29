@@ -25,10 +25,15 @@ impl AppState {
         let config_path = config_dir.join("policy.json");
         let mcp_config_path = config_dir.join("mcp_servers.json");
 
-        let policy = fs::read_to_string(&config_path)
+        let mut policy = fs::read_to_string(&config_path)
             .ok()
             .and_then(|raw| serde_json::from_str::<SecurityPolicy>(&raw).ok())
             .unwrap_or_default();
+
+        // Backfill newly added permission categories when loading older policy.json files
+        for (cat, default_level) in SecurityPolicy::default().permissions {
+            policy.permissions.entry(cat).or_insert(default_level);
+        }
 
         let mcp_configs = fs::read_to_string(&mcp_config_path)
             .ok()
