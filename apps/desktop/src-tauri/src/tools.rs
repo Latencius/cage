@@ -1,5 +1,6 @@
 use crate::security::{
-    resolve_safe_path, validate_shell_command, AuditEntry, PermissionLevel, ToolCategory,
+    resolve_safe_path, validate_shell_command, AuditEntry, PermissionLevel, SecurityPolicy,
+    ToolCategory,
 };
 use crate::state::AppState;
 use chrono::Utc;
@@ -7,10 +8,19 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs;
+use std::path::Path;
 use std::time::Duration;
 use tokio::process::Command;
 use tokio::time::timeout;
 use uuid::Uuid;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StarterWorkspaceResult {
+    pub path: String,
+    pub policy: SecurityPolicy,
+    pub created_files: Vec<String>,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -289,4 +299,116 @@ async fn exec_fetch_url(args: &Value) -> Result<ToolExecResult, String> {
         .await
         .map_err(|e| format!("Failed to read response: {}", e))?;
     Ok(truncate_output(format!("HTTP {}\n{}", status, text), 16_000))
+}
+
+pub fn init_starter_sandbox(state: &AppState) -> Result<StarterWorkspaceResult, String> {
+    let base = dirs::home_dir()
+        .or_else(dirs::document_dir)
+        .ok_or_else(|| "Could not determine user home directory".to_string())?;
+    init_starter_sandbox_in(&base, state, true)
+}
+
+pub fn init_starter_sandbox_in(
+    base_dir: &Path,
+    state: &AppState,
+    persist_disk: bool,
+) -> Result<StarterWorkspaceResult, String> {
+    let sandbox_dir = base_dir.join("CageSandbox");
+    fs::create_dir_all(&sandbox_dir)
+        .map_err(|e| format!("Failed to create '{}': {}", sandbox_dir.display(), e))?;
+    let canonical = fs::canonicalize(&sandbox_dir)
+        .map_err(|e| format!("Failed to canonicalize '{}': {}", sandbox_dir.display(), e))?;
+    let canonical_str = canonical.to_string_lossy().to_string();
+
+    let starter_files: &[(&str, &str)] = &[
+        (
+            "welcome.md",
+            "# Welcome to Cage Sandbox\n\nThis isolated folder (`~/CageSandbox`) was created so you can safely test Cage right away.\n\n## Try These Prompts in Mission Control\n1. List files in the allowed folder\n2. Summarize `project-notes.md` and save `cage-summary.md`\n3. Delete `temp-draft.txt` (triggers the Rust Approval Gate)\n",
+        ),
+        (
+            "project-notes.md",
+            "# Q4 Product Launch Notes\n\n- Goal: Ship a local-first AI desktop workspace with physical Rust safety boundaries.\n- Key Highlights:\n  - Zero-config local LLM discovery (Ollama / LM Studio / OpenCode CLI)\n  - Argument-bound single-use human approval tokens\n  - MCP ToolAnnotations reversible vs. irreversible sorting\n- Next Action: Generate a concise executive summary in `cage-summary.md`.\n",
+        ),
+        (
+            "temp-draft.txt",
+            "Temporary disposable draft file for testing Cage's Rust Approval Gate on delete_file.\nIt is completely safe to approve or deny deleting this file.\n",
+        ),
+    ];
+
+    let mut created_files = Vec::new();
+    for (name, content) in starter_files {
+        let file_path = canonical.join(name);
+        if !file_path.exists() {
+            fs::write(&file_path, content)
+                .map_err(|e| format!("Failed to seed '{}': {}", file_path.display(), e))?;
+            created_files.push((*name).to_string());
+        }
+    }
+
+    let updated_policy = {
+        let mut guard = state
+            .policy
+            .lock()
+            .map_err(|_| "Policy lock poisoned".to_string())?;
+        if !guard.allowed_dirs.iter().any(|d| d == &canonical_str) {
+            guard.allowed_dirs.push(canonical_str.clone());
+        }
+        guard.clone()
+    };
+
+    if persist_disk {
+        state.save_policy(&updated_policy)?;
+    }
+
+    state.push_audit(AuditEntry {
+        id: Uuid::new_v4().to_string(),
+        timestamp: Utc::now(),
+        tool_name: "init_starter_workspace".to_string(),
+        category: ToolCategory::FsWrite,
+        decision: "user_quick_start".to_string(),
+        summary: format!(
+            "Initialized starter sandbox {} (created {} sample files)",
+            canonical_str,
+            created_files.len()
+        ),
+        ok: true,
+    });
+
+    Ok(StarterWorkspaceResult {
+        path: canonical_str,
+        policy: updated_policy,
+        created_files,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn init_starter_sandbox_seeds_files_without_overwriting_and_registers_policy() {
+        let tmp = tempdir().expect("tempdir");
+        let state = AppState::for_test(SecurityPolicy::default());
+
+        let first = init_starter_sandbox_in(tmp.path(), &state, false)
+            .expect("first starter sandbox init");
+        assert_eq!(first.created_files.len(), 3);
+        assert_eq!(first.policy.allowed_dirs.len(), 1);
+        assert!(Path::new(&first.path).join("welcome.md").exists());
+        assert!(Path::new(&first.path).join("project-notes.md").exists());
+        assert!(Path::new(&first.path).join("temp-draft.txt").exists());
+
+        // User modifies welcome.md and deletes temp-draft.txt
+        let welcome_path = Path::new(&first.path).join("welcome.md");
+        fs::write(&welcome_path, "custom user note").unwrap();
+        fs::remove_file(Path::new(&first.path).join("temp-draft.txt")).unwrap();
+
+        // Second call restores missing temp-draft.txt, preserves custom welcome.md, and does not duplicate allowed_dirs
+        let second = init_starter_sandbox_in(tmp.path(), &state, false)
+            .expect("second starter sandbox init");
+        assert_eq!(second.created_files, vec!["temp-draft.txt".to_string()]);
+        assert_eq!(second.policy.allowed_dirs.len(), 1);
+        assert_eq!(fs::read_to_string(&welcome_path).unwrap(), "custom user note");
+    }
 }

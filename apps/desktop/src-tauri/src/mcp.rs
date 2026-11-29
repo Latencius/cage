@@ -442,7 +442,7 @@ impl McpManager {
             "capabilities": {},
             "clientInfo": {
                 "name": "Cage",
-                "version": "0.2.3"
+                "version": "0.2.4"
             }
         });
 
@@ -458,6 +458,43 @@ impl McpManager {
                 let mut cmd = Command::new(cmd_str);
                 if let Some(args) = &config.args {
                     cmd.args(args);
+                }
+                // Augment PATH so GUI launches on Linux (.AppImage/.deb) and macOS (.dmg) find npx/uvx/python3
+                #[cfg(not(target_os = "windows"))]
+                {
+                    let mut path_parts: Vec<String> = Vec::new();
+                    if let Some(home) = dirs::home_dir() {
+                        for rel in [
+                            ".local/bin",
+                            ".local/node/bin",
+                            ".nvm/current/bin",
+                            ".bun/bin",
+                            ".cargo/bin",
+                            ".local/share/pnpm",
+                            ".npm-global/bin",
+                        ] {
+                            let p = home.join(rel);
+                            if p.is_dir() {
+                                path_parts.push(p.to_string_lossy().to_string());
+                            }
+                        }
+                    }
+                    for sys in [
+                        "/opt/homebrew/bin",
+                        "/home/linuxbrew/.linuxbrew/bin",
+                        "/snap/bin",
+                        "/usr/local/bin",
+                        "/usr/bin",
+                        "/bin",
+                    ] {
+                        path_parts.push(sys.to_string());
+                    }
+                    if let Ok(existing) = std::env::var("PATH") {
+                        if !existing.is_empty() {
+                            path_parts.push(existing);
+                        }
+                    }
+                    cmd.env("PATH", path_parts.join(":"));
                 }
                 if let Some(envs) = &config.env {
                     for (k, v) in envs {

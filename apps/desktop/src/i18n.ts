@@ -47,6 +47,7 @@ export interface DesktopMessages {
     allowedFolder: (first: string, extra: number) => string;
     noAllowedFolder: string;
     vmBanner: string;
+    quickStartBtn: string;
     clear: string;
     emptyTitle: string;
     emptyDesc: string;
@@ -57,6 +58,26 @@ export interface DesktopMessages {
     placeholderVm: string;
     stop: string;
     run: string;
+  };
+  quickStart: {
+    badge: string;
+    title: string;
+    subtitle: string;
+    hideBtn: string;
+    demoTitle: string;
+    demoDesc: string;
+    demoBtn: string;
+    localTitle: string;
+    localDetectedOllama: (name: string, model: string) => string;
+    localDetectedOpenCode: (version: string) => string;
+    localNotDetected: string;
+    localConnectBtn: string;
+    getOllama: string;
+    getOpenCode: string;
+    cloudTitle: string;
+    cloudDesc: string;
+    getKeyLink: string;
+    cloudApplyBtn: string;
   };
   approval: {
     title: string;
@@ -91,6 +112,9 @@ export interface DesktopMessages {
     offline: string;
     customTitle: string;
     customDesc: string;
+    customPresetsLabel: string;
+    customModelsLabel: string;
+    customGetKey: string;
     apiKeyLabel: string;
     applyCustom: string;
     e2bTitle: string;
@@ -128,6 +152,7 @@ export interface DesktopMessages {
     foldersTitle: string;
     foldersDesc: string;
     addFolder: string;
+    createSandboxBtn: string;
     noFoldersWarning: string;
     removeFolderTitle: string;
     matrixTitle: string;
@@ -173,6 +198,7 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
         `Allowed: ${first}${extra > 0 ? ` (+${extra})` : ''}`,
       noAllowedFolder: 'No allowed folder (click to add)',
       vmBanner: 'Isolated Cloud VM Mode — Host files unreachable',
+      quickStartBtn: 'Quick Start',
       clear: 'Clear',
       emptyTitle: 'Run autonomous AI safely inside a transparent glass cage.',
       emptyDesc:
@@ -192,6 +218,29 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
       placeholderVm: 'Ask Cage to browse or execute inside the isolated VM...',
       stop: 'Stop',
       run: 'Run',
+    },
+    quickStart: {
+      badge: 'Quick Start · Ready in 1–2 Clicks',
+      title: 'Choose a starter pack to begin immediately',
+      subtitle:
+        'Automatically creates an isolated ~/CageSandbox folder with sample files so you can test Cage right away without touching personal folders.',
+      hideBtn: 'Hide',
+      demoTitle: '1. 30-Sec Sandbox Tryout ($0 · No Key)',
+      demoDesc:
+        'Create ~/CageSandbox and launch a guided Approval Gate walkthrough in one click.',
+      demoBtn: '⚡ 1-Click Start & Run Demo',
+      localTitle: '2. Zero-Cost Local AI (Auto-Detected)',
+      localDetectedOllama: (name, model) => `Detected: ${name} (${model})`,
+      localDetectedOpenCode: (ver) => `Detected: OpenCode CLI v${ver} (Free Models)`,
+      localNotDetected:
+        'Install Ollama or OpenCode CLI for $0 real local AI, then click Rescan.',
+      localConnectBtn: '1-Click Connect & Setup Sandbox',
+      getOllama: 'Ollama ↗',
+      getOpenCode: 'OpenCode ↗',
+      cloudTitle: '3. Free-Tier Cloud API (2 Clicks)',
+      cloudDesc: 'URL & model pre-filled. Pick a provider, paste your key, and go.',
+      getKeyLink: 'Get Free Key ↗',
+      cloudApplyBtn: 'Save & Start',
     },
     approval: {
       title: 'HUMAN APPROVAL REQUIRED',
@@ -229,7 +278,10 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
       connect: 'Connect',
       offline: 'Offline',
       customTitle: 'Custom OpenAI-Compatible Endpoint',
-      customDesc: 'Connect to OpenAI, OpenRouter, Gemini OpenAI-compat, or remote Ollama.',
+      customDesc: 'Connect to OpenAI, OpenRouter, Gemini OpenAI-compat, Groq, or remote Ollama.',
+      customPresetsLabel: '1-Click Provider Presets:',
+      customModelsLabel: 'Suggested Models:',
+      customGetKey: 'Get API Key ↗',
       apiKeyLabel: 'API Key (optional for local)',
       applyCustom: 'Use This Endpoint',
       e2bTitle: 'Isolated VM (E2B Desktop) API',
@@ -280,6 +332,7 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
       foldersDesc:
         'Local file operations are strictly limited to folders listed here. Path traversal (..) and symlink escapes are blocked in Rust.',
       addFolder: 'Add Folder',
+      createSandboxBtn: '⚡ 1-Click ~/CageSandbox',
       noFoldersWarning:
         'No allowed folders configured (deny-by-default safe state). Add a workspace folder to enable local file tools.',
       removeFolderTitle: 'Remove from allowed list',
@@ -370,6 +423,7 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
         `許可フォルダ: ${first}${extra > 0 ? ` (+${extra})` : ''}`,
       noAllowedFolder: '許可フォルダ未設定（クリックして指定）',
       vmBanner: 'Isolated Cloud VM Mode — ローカルファイル遮断中',
+      quickStartBtn: 'クイックスタート',
       clear: 'クリア',
       emptyTitle: '透明なガラスの檻の中で、安全にAIを動かす。',
       emptyDesc:
@@ -389,6 +443,29 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
       placeholderVm: '隔離VMに指示を出す（例: ブラウザで最新ニュースを調べてスクリーンショット）',
       stop: '停止',
       run: '実行',
+    },
+    quickStart: {
+      badge: 'クイックスタート・最短1クリック',
+      title: 'DL後すぐに使えるスタータープリセット',
+      subtitle:
+        'サンプル入りの隔離フォルダ（~/CageSandbox）を安全に自動作成するため、個人の書類フォルダに触れずに今すぐ試せます。',
+      hideBtn: '閉じる',
+      demoTitle: '① 30秒体験パック（APIキー不要・0円）',
+      demoDesc:
+        '1クリックで ~/CageSandbox を作成し、承認ゲートとレポート生成の流れをその場で体験します。',
+      demoBtn: '⚡ 1クリックで体験を開始',
+      localTitle: '② ローカル無料AIパック（自動検知）',
+      localDetectedOllama: (name, model) => `検知済み: ${name} (${model})`,
+      localDetectedOpenCode: (ver) => `検知済み: OpenCode CLI v${ver}（無料モデル内蔵）`,
+      localNotDetected:
+        'Ollama または OpenCode CLI を入れると課金ゼロで本格的なAIが動きます。',
+      localConnectBtn: '1クリックで接続＆Sandbox準備',
+      getOllama: 'Ollama 公式 ↗',
+      getOpenCode: 'OpenCode 公式 ↗',
+      cloudTitle: '③ 無料枠クラウドAPIパック（2クリック）',
+      cloudDesc: 'URL・モデル名は入力済み。プロバイダを選んでAPIキーを貼るだけで開始できます。',
+      getKeyLink: '無料キー取得 ↗',
+      cloudApplyBtn: '設定してすぐ開始',
     },
     approval: {
       title: 'HUMAN APPROVAL REQUIRED',
@@ -425,7 +502,10 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
       connect: '接続する',
       offline: '未起動',
       customTitle: 'カスタム OpenAI互換エンドポイント',
-      customDesc: 'OpenAI / OpenRouter / Gemini OpenAI互換 / リモートOllama等に接続できます。',
+      customDesc: 'OpenRouter無料枠 / Gemini / Groq / OpenAI / DeepSeek / リモートOllama等に接続できます。',
+      customPresetsLabel: 'ワンクリック・プロバイダ入力:',
+      customModelsLabel: 'おすすめモデル:',
+      customGetKey: 'APIキー発行ページ ↗',
       apiKeyLabel: 'API Key（ローカルなら空欄可）',
       applyCustom: 'このエンドポイントを使用',
       e2bTitle: '隔離VM（E2B Desktop）API設定',
@@ -476,6 +556,7 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
       foldersDesc:
         'ここに追加したフォルダ配下のみローカル操作を許可します。.. トラバーサルやシンボリックリンク脱出も Rust 層で遮断します。',
       addFolder: 'フォルダを追加',
+      createSandboxBtn: '⚡ ~/CageSandbox を1クリック作成',
       noFoldersWarning:
         '許可フォルダが未設定です（デフォルト安全状態）。ローカルファイル操作を使うには「フォルダを追加」から作業ディレクトリを1つ指定してください。',
       removeFolderTitle: '許可リストから削除',
@@ -566,6 +647,7 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
         `授权目录: ${first}${extra > 0 ? ` (+${extra})` : ''}`,
       noAllowedFolder: '未设置授权目录（点击添加）',
       vmBanner: 'Isolated Cloud VM Mode — 本机文件完全隔离',
+      quickStartBtn: '快速上手',
       clear: '清空',
       emptyTitle: '在透明的玻璃沙盒中，安全运行自主 AI。',
       emptyDesc:
@@ -582,6 +664,27 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
       placeholderVm: '向隔离 VM 下达任务（例如：在浏览器中检索信息并截图）...',
       stop: '停止',
       run: '执行',
+    },
+    quickStart: {
+      badge: '快速上手 · 最快一键即用',
+      title: '选择入门预设，下载后立即可用',
+      subtitle:
+        '自动创建含示例文件的隔离沙盒目录（~/CageSandbox），无需触碰个人目录即可安全体验。',
+      hideBtn: '收起',
+      demoTitle: '① 30 秒极速体验（免 API Key · 免费）',
+      demoDesc: '一键创建 ~/CageSandbox 并立即运行审批网关与报告生成演示。',
+      demoBtn: '⚡ 一键初始化并运行演示',
+      localTitle: '② 本地免费 AI 套件（自动检测）',
+      localDetectedOllama: (name, model) => `已检测: ${name} (${model})`,
+      localDetectedOpenCode: (ver) => `已检测: OpenCode CLI v${ver}（内置免费模型）`,
+      localNotDetected: '安装 Ollama 或 OpenCode CLI 即可零成本运行真实本地模型。',
+      localConnectBtn: '一键连接并准备沙盒',
+      getOllama: 'Ollama 官网 ↗',
+      getOpenCode: 'OpenCode 官网 ↗',
+      cloudTitle: '③ 免费额度云端 API（两步直连）',
+      cloudDesc: '已预填接口地址与模型，选择服务商并粘贴 API Key 即可开始。',
+      getKeyLink: '获取免费 Key ↗',
+      cloudApplyBtn: '保存并立即开始',
     },
     approval: {
       title: 'HUMAN APPROVAL REQUIRED',
@@ -616,7 +719,10 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
       connect: '连接',
       offline: '未启动',
       customTitle: '自定义 OpenAI 兼容接口',
-      customDesc: '支持连接 OpenAI、OpenRouter、Gemini 兼容接口或远程 Ollama。',
+      customDesc: '支持连接 OpenRouter 免费模型、Gemini、Groq、OpenAI、DeepSeek 或远程 Ollama。',
+      customPresetsLabel: '一键填入服务商预设:',
+      customModelsLabel: '推荐模型:',
+      customGetKey: '获取 API Key ↗',
       apiKeyLabel: 'API Key（本地可留空）',
       applyCustom: '使用此接口',
       e2bTitle: '隔离 VM (E2B Desktop) API 配置',
@@ -666,6 +772,7 @@ export const DESKTOP_MESSAGES: Record<Locale, DesktopMessages> = {
       foldersDesc:
         '仅允许访问下方列表中的目录。Rust 底层将物理阻断 .. 路径穿越与符号链接逃逸。',
       addFolder: '添加目录',
+      createSandboxBtn: '⚡ 一键创建 ~/CageSandbox',
       noFoldersWarning:
         '尚未配置授权目录（默认安全拒绝状态）。请点击「添加目录」选择一个工作区。',
       removeFolderTitle: '从授权列表移除',

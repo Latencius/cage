@@ -47,10 +47,16 @@ import {
   type StarPromptState,
 } from './lib/star-prompt';
 import {
+  buildCloudLlmConfig,
+  detectBestLocalRuntime,
+  type CloudPresetId,
+} from './lib/quickstart-presets';
+import {
   clearAuditLog,
   getAuditLog,
   getMcpServers,
   getSecurityPolicy,
+  initStarterWorkspace,
   listenOpenCodeEvents,
   listenOpenCodePermissions,
   mcpConnectServer,
@@ -198,6 +204,7 @@ export default function App() {
   const [events, setEvents] = useState<TimelineEvent[]>([]);
   const [history, setHistory] = useState<ChatMessage[]>([]);
   const [running, setRunning] = useState(false);
+  const [quickStartBusy, setQuickStartBusy] = useState(false);
   const [pendingApproval, setPendingApproval] = useState<PendingApprovalView | null>(null);
   const [starPopupOpen, setStarPopupOpen] = useState(false);
   const starStateRef = useRef<StarPromptState>(loadStarPromptState());
@@ -661,6 +668,13 @@ export default function App() {
     await persistPolicy({ ...policy, allowedDirs: [...policy.allowedDirs, dir] });
   };
 
+  const handleInitStarterSandbox = async (): Promise<string> => {
+    const res = await initStarterWorkspace();
+    setPolicy(res.policy);
+    await refreshAudit();
+    return res.path;
+  };
+
   const handleRemoveFolder = async (dir: string) => {
     await persistPolicy({
       ...policy,
@@ -688,13 +702,18 @@ export default function App() {
       setPendingApproval(pending);
     });
 
-  const handleSendPrompt = async (prompt: string) => {
+  const handleSendPrompt = async (
+    prompt: string,
+    overrides?: { runtime?: AgentRuntime; llm?: LlmConfig },
+  ) => {
+    const activeRuntime = overrides?.runtime ?? runtime;
+    const activeLlm = overrides?.llm ?? llm;
     const controller = new AbortController();
     abortRef.current = controller;
     setRunning(true);
 
     try {
-      if (runtime === 'opencode') {
+      if (activeRuntime === 'opencode') {
         openCodeStreamMsgIdRef.current = null;
         openCodeStreamThoughtIdRef.current = null;
         setEvents((prev) => [
@@ -724,7 +743,7 @@ export default function App() {
             },
           ]);
         }
-      } else if (runtime === 'openclaw') {
+      } else if (activeRuntime === 'openclaw') {
         await openClawClientRef.current.runPrompt({
           prompt,
           config: openClawConfig,
@@ -736,7 +755,7 @@ export default function App() {
         const nextHistory = await runAgentTurn({
           prompt,
           history,
-          llm,
+          llm: activeLlm,
           mode: policy.executionMode,
           bridge: tauriHostBridge,
           vm: vmControllerRef.current,
@@ -757,7 +776,7 @@ export default function App() {
           title: err instanceof Error ? err.message : String(err),
         },
       ]);
-      if (runtime === 'openclaw') {
+      if (activeRuntime === 'openclaw') {
         setOpenClawState(openClawClientRef.current.getState());
       }
     } finally {
@@ -766,6 +785,78 @@ export default function App() {
       abortRef.current = null;
       setRunning(false);
       refreshAudit();
+    }
+  };
+
+  const handleStartDemoSandbox = async () => {
+    setQuickStartBusy(true);
+    try {
+      await handleInitStarterSandbox();
+      setRuntime('builtin');
+      handleChangeLlm(DEFAULT_LLM);
+      const demoPrompt = t.mission.localPresets[1] ?? 'Create a report file cage-summary.md';
+      await handleSendPrompt(demoPrompt, { runtime: 'builtin', llm: DEFAULT_LLM });
+    } finally {
+      setQuickStartBusy(false);
+    }
+  };
+
+  const handleStartLocalAi = async () => {
+    setQuickStartBusy(true);
+    try {
+      const sandboxPath =
+        policy.allowedDirs.length > 0 ? policy.allowedDirs[0] : await handleInitStarterSandbox();
+      const detected = detectBestLocalRuntime(endpoints, openCodeProbe);
+      if (detected.kind === 'ollama_or_local' && detected.endpoint) {
+        setRuntime('builtin');
+        handleChangeLlm({
+          providerName: detected.endpoint.name,
+          baseUrl: detected.endpoint.baseUrl,
+          apiKey: 'local-no-key',
+          model: detected.model ?? 'llama3.2',
+          demoMode: false,
+        });
+      } else if (detected.kind === 'opencode') {
+        const nextCfg: OpenCodeConfig = {
+          ...openCodeConfig,
+          cwd: openCodeConfig.cwd || sandboxPath,
+          model: openCodeConfig.model || 'opencode/big-pickle',
+        };
+        handleChangeOpenCodeConfig(nextCfg);
+        setRuntime('opencode');
+        const nextStatus = await opencodeConnect(nextCfg);
+        setOpenCodeState(nextStatus);
+      }
+    } catch (err) {
+      setEvents((prev) => [
+        ...prev,
+        {
+          id: `err_${Date.now()}`,
+          timestamp: new Date().toISOString(),
+          kind: 'error',
+          title: err instanceof Error ? err.message : String(err),
+        },
+      ]);
+    } finally {
+      setQuickStartBusy(false);
+    }
+  };
+
+  const handleStartCloudApi = async (
+    presetId: CloudPresetId,
+    apiKey: string,
+    model: string,
+  ) => {
+    setQuickStartBusy(true);
+    try {
+      if (policy.allowedDirs.length === 0) {
+        await handleInitStarterSandbox();
+      }
+      const nextLlm = buildCloudLlmConfig(presetId, apiKey, model);
+      handleChangeLlm(nextLlm);
+      setRuntime('builtin');
+    } finally {
+      setQuickStartBusy(false);
     }
   };
 
@@ -852,13 +943,16 @@ export default function App() {
             mcpToolCount={mcpToolCount}
             openClawConnected={openClawState.status === 'connected'}
             openCodeConnected={openCodeState.status === 'connected'}
+            endpoints={endpoints}
+            openCodeProbe={openCodeProbe}
+            quickStartBusy={quickStartBusy}
             events={events}
             running={running}
             pendingApproval={pendingApproval}
             allowedDirs={policy.allowedDirs}
             vmState={vmState}
             hasE2bKey={Boolean(e2bApiKey.trim())}
-            onSendPrompt={handleSendPrompt}
+            onSendPrompt={(p) => handleSendPrompt(p)}
             onStopRun={handleStopRun}
             onClearTimeline={() => {
               setEvents([]);
@@ -871,6 +965,13 @@ export default function App() {
             onToggleTakeover={handleToggleTakeover}
             onOpenSetup={() => setActiveTab('setup')}
             onOpenSafety={() => setActiveTab('safety')}
+            onStartDemoSandbox={handleStartDemoSandbox}
+            onStartLocalAi={handleStartLocalAi}
+            onStartCloudApi={handleStartCloudApi}
+            onRescanLocal={() => {
+              rescanLocalLlms();
+              handleProbeOpenCode();
+            }}
             t={t}
           />
         )}
@@ -920,6 +1021,9 @@ export default function App() {
             policy={policy}
             auditLog={auditLog}
             onAddFolder={handleAddFolder}
+            onInitStarterSandbox={() => {
+              handleInitStarterSandbox().catch(() => {});
+            }}
             onRemoveFolder={handleRemoveFolder}
             onChangePermission={handleChangePermission}
             onApplyPreset={handleApplySafetyPreset}

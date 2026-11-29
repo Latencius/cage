@@ -153,24 +153,38 @@ fn candidate_binary_paths(explicit: Option<&str>) -> Vec<PathBuf> {
         out.push(home.join(".local/bin/opencode"));
         out.push(home.join(".bun/bin/opencode"));
         out.push(home.join(".nvm/current/bin/opencode"));
+        out.push(home.join(".local/share/pnpm/opencode"));
+        out.push(home.join(".npm-global/bin/opencode"));
+        out.push(home.join(".cargo/bin/opencode"));
 
-        // OpenCode Desktop bundled CLI on macOS
-        let cli_dir = home.join("Library/Application Support/ai.opencode.desktop/cli");
-        if let Ok(entries) = std::fs::read_dir(&cli_dir) {
-            let mut subdirs: Vec<PathBuf> = entries
-                .flatten()
-                .map(|e| e.path().join("opencode-cli"))
-                .collect();
-            subdirs.sort();
-            subdirs.reverse();
-            out.extend(subdirs);
+        // OpenCode Desktop bundled CLI on macOS & Linux XDG
+        let mut cli_dirs = vec![
+            home.join("Library/Application Support/ai.opencode.desktop/cli"),
+            home.join(".local/share/ai.opencode.desktop/cli"),
+        ];
+        if let Some(data_local) = dirs::data_local_dir() {
+            cli_dirs.push(data_local.join("ai.opencode.desktop/cli"));
+        }
+        for cli_dir in cli_dirs {
+            if let Ok(entries) = std::fs::read_dir(&cli_dir) {
+                let mut subdirs: Vec<PathBuf> = entries
+                    .flatten()
+                    .map(|e| e.path().join("opencode-cli"))
+                    .collect();
+                subdirs.sort();
+                subdirs.reverse();
+                out.extend(subdirs);
+            }
         }
     }
 
     #[cfg(not(target_os = "windows"))]
     {
         out.push(PathBuf::from("/opt/homebrew/bin/opencode"));
+        out.push(PathBuf::from("/home/linuxbrew/.linuxbrew/bin/opencode"));
         out.push(PathBuf::from("/usr/local/bin/opencode"));
+        out.push(PathBuf::from("/usr/bin/opencode"));
+        out.push(PathBuf::from("/snap/bin/opencode"));
     }
 
     out
@@ -192,7 +206,15 @@ fn augmented_path_env(binary_path: &Path) -> String {
         parts.push(parent.to_string_lossy().to_string());
     }
     if let Some(home) = dirs::home_dir() {
-        for rel in [".local/node/bin", ".opencode/bin", ".local/bin", ".bun/bin"] {
+        for rel in [
+            ".local/node/bin",
+            ".opencode/bin",
+            ".local/bin",
+            ".bun/bin",
+            ".local/share/pnpm",
+            ".npm-global/bin",
+            ".cargo/bin",
+        ] {
             let p = home.join(rel);
             if p.is_dir() {
                 parts.push(p.to_string_lossy().to_string());
@@ -201,7 +223,14 @@ fn augmented_path_env(binary_path: &Path) -> String {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        for sys in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"] {
+        for sys in [
+            "/opt/homebrew/bin",
+            "/home/linuxbrew/.linuxbrew/bin",
+            "/snap/bin",
+            "/usr/local/bin",
+            "/usr/bin",
+            "/bin",
+        ] {
             parts.push(sys.to_string());
         }
     }

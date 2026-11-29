@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type {
   AgentRuntime,
   ExecutionMode,
+  LocalLlmEndpoint,
+  OpenCodeProbeResult,
   PendingApprovalView,
   TimelineEvent,
   VmSessionState,
@@ -22,9 +24,12 @@ import {
   User,
   Wrench,
   XCircle,
+  Zap,
 } from 'lucide-react';
 import type { DesktopMessages } from '../i18n';
+import type { CloudPresetId } from '../lib/quickstart-presets';
 import { ApprovalGate } from './ApprovalGate';
+import { QuickStartPanel } from './QuickStartPanel';
 import { VmViewport } from './VmViewport';
 
 interface MissionControlProps {
@@ -34,6 +39,9 @@ interface MissionControlProps {
   mcpToolCount: number;
   openClawConnected: boolean;
   openCodeConnected: boolean;
+  endpoints: LocalLlmEndpoint[];
+  openCodeProbe: OpenCodeProbeResult | null;
+  quickStartBusy: boolean;
   events: TimelineEvent[];
   running: boolean;
   pendingApproval: PendingApprovalView | null;
@@ -50,6 +58,10 @@ interface MissionControlProps {
   onToggleTakeover: () => void;
   onOpenSetup: () => void;
   onOpenSafety: () => void;
+  onStartDemoSandbox: () => void;
+  onStartLocalAi: () => void;
+  onStartCloudApi: (presetId: CloudPresetId, apiKey: string, model: string) => void;
+  onRescanLocal: () => void;
   t: DesktopMessages;
 }
 
@@ -60,6 +72,9 @@ export function MissionControl({
   mcpToolCount,
   openClawConnected,
   openCodeConnected,
+  endpoints,
+  openCodeProbe,
+  quickStartBusy,
   events,
   running,
   pendingApproval,
@@ -76,10 +91,20 @@ export function MissionControl({
   onToggleTakeover,
   onOpenSetup,
   onOpenSafety,
+  onStartDemoSandbox,
+  onStartLocalAi,
+  onStartCloudApi,
+  onRescanLocal,
   t,
 }: MissionControlProps) {
   const [input, setInput] = useState('');
+  const [quickStartOpen, setQuickStartOpen] = useState(false);
+  const [dismissedFirstRunQuickStart, setDismissedFirstRunQuickStart] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  const showQuickStart =
+    mode === 'local' &&
+    (quickStartOpen || (allowedDirs.length === 0 && events.length === 0 && !dismissedFirstRunQuickStart));
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
@@ -177,6 +202,28 @@ export function MissionControl({
               </button>
             </div>
 
+            {mode === 'local' && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (showQuickStart) {
+                    setQuickStartOpen(false);
+                    setDismissedFirstRunQuickStart(true);
+                  } else {
+                    setQuickStartOpen(true);
+                  }
+                }}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-medium transition ${
+                  showQuickStart
+                    ? 'border-cyan-300/45 bg-cyan-400/20 text-cyan-100'
+                    : 'border-white/10 bg-white/5 text-cyan-200 hover:bg-white/12 hover:text-white'
+                }`}
+              >
+                <Zap className="h-3 w-3 text-cyan-300" />
+                {t.mission.quickStartBtn}
+              </button>
+            )}
+
             <button
               onClick={onOpenSetup}
               className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] text-slate-300 transition hover:bg-white/12 hover:text-white"
@@ -199,6 +246,33 @@ export function MissionControl({
 
         {/* Timeline Stream */}
         <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
+          {showQuickStart && (
+            <QuickStartPanel
+              endpoints={endpoints}
+              openCodeProbe={openCodeProbe}
+              busy={quickStartBusy || running}
+              canClose={true}
+              onClose={() => {
+                setQuickStartOpen(false);
+                setDismissedFirstRunQuickStart(true);
+              }}
+              onStartDemoSandbox={() => {
+                setQuickStartOpen(false);
+                onStartDemoSandbox();
+              }}
+              onStartLocalAi={() => {
+                setQuickStartOpen(false);
+                onStartLocalAi();
+              }}
+              onStartCloudApi={(presetId, apiKey, model) => {
+                setQuickStartOpen(false);
+                onStartCloudApi(presetId, apiKey, model);
+              }}
+              onRescanLocal={onRescanLocal}
+              t={t.quickStart}
+            />
+          )}
+
           {events.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center py-8 text-center">
               <div className="glass-card mb-4 flex h-16 w-16 items-center justify-center rounded-3xl">

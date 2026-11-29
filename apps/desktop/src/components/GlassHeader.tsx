@@ -11,6 +11,7 @@ import {
   Star,
 } from 'lucide-react';
 import { LOCALE_OPTIONS, type DesktopMessages, type Locale } from '../i18n';
+import { isTauriRuntime } from '../lib/tauri-bridge';
 
 export type ActiveTab = 'mission' | 'setup' | 'safety';
 
@@ -47,8 +48,15 @@ export function GlassHeader({
   onOpenStarPopup,
   t,
 }: GlassHeaderProps) {
+  const hasMacTrafficLights =
+    isTauriRuntime() && typeof navigator !== 'undefined' && /Mac/i.test(navigator.userAgent);
+
   return (
-    <header className="drag-region glass-panel mx-3 mt-3 flex items-center justify-between gap-2 rounded-2xl px-4 py-2.5 pl-20">
+    <header
+      className={`drag-region glass-panel mx-3 mt-3 flex items-center justify-between gap-2 rounded-2xl px-4 py-2.5 ${
+        hasMacTrafficLights ? 'pl-20' : ''
+      }`}
+    >
       {/* Brand */}
       <div className="no-drag flex items-center gap-3">
         <div className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-white/25 bg-gradient-to-br from-cyan-300/35 via-sky-400/20 to-indigo-500/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]">
@@ -59,7 +67,7 @@ export function GlassHeader({
           <div className="flex items-center gap-2">
             <span className="text-sm font-semibold tracking-wide text-white">Cage</span>
             <span className="rounded-full border border-white/15 bg-white/8 px-2 py-0.5 text-[10px] font-medium text-cyan-200/90">
-              v0.2.2
+              v0.2.4
             </span>
           </div>
           <p className="text-[11px] text-slate-300/80">

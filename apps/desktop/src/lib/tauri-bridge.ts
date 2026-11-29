@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
+import { openUrl } from '@tauri-apps/plugin-opener';
 import type {
   ApprovalChallenge,
   ApprovalGrant,
@@ -384,6 +385,57 @@ export async function mcpListTools(): Promise<McpToolInfo[]> {
     return invoke<McpToolInfo[]>('mcp_list_tools');
   }
   return Array.from(browserMcpConnected.values()).flatMap((s) => s.tools);
+}
+
+export interface StarterWorkspaceResult {
+  path: string;
+  policy: SecurityPolicy;
+  createdFiles: string[];
+}
+
+export async function initStarterWorkspace(): Promise<StarterWorkspaceResult> {
+  if (isTauriRuntime()) {
+    const res = await invoke<StarterWorkspaceResult>('init_starter_workspace');
+    return {
+      ...res,
+      policy: {
+        ...res.policy,
+        permissions: {
+          ...DEFAULT_POLICY.permissions,
+          ...res.policy.permissions,
+        },
+      },
+    };
+  }
+  const sandboxPath = '/Users/demo/CageSandbox';
+  if (!browserPolicy.allowedDirs.includes(sandboxPath)) {
+    browserPolicy = {
+      ...browserPolicy,
+      allowedDirs: [...browserPolicy.allowedDirs, sandboxPath],
+    };
+  }
+  browserAudit.push({
+    id: `aud_${Date.now()}`,
+    timestamp: new Date().toISOString(),
+    toolName: 'init_starter_workspace',
+    category: 'fs_write',
+    decision: 'user_quick_start',
+    summary: `[Preview] Initialized starter sandbox ${sandboxPath}`,
+    ok: true,
+  });
+  return {
+    path: sandboxPath,
+    policy: structuredClone(browserPolicy),
+    createdFiles: ['welcome.md', 'project-notes.md', 'temp-draft.txt'],
+  };
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  if (isTauriRuntime()) {
+    await openUrl(url);
+    return;
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
 }
 
 export async function pickAllowedFolder(): Promise<string | null> {

@@ -18,6 +18,7 @@
 
 ## 主な特徴
 
+- **DL後最短1クリック・クイックスタート**: 初回起動時にサンプル入り隔離フォルダ（`~/CageSandbox`）を1クリック自動用意。オフライン30秒体験パック、Ollama / LM Studio / OpenCode CLI 自動接続パック、URL・モデル入力済みの **OpenRouter (`:free`) / Google Gemini 無料枠 / Groq** 2クリックパックですぐ使い始められます。
 - **ゼロ設定ローカルLLM自動検知**: 起動時に `Ollama (:11434)` / `LM Studio (:1234)` / `llama.cpp (:8080)` / `vLLM (:8000)` を並列スキャンしてワンクリック接続。API課金ゼロ・完全オフラインで動作します。
 - **Rust による物理的な安全境界**:
   - 許可フォルダ外へのパストラバーサル（`..`）やシンボリックリンク脱出を Rust 層で物理ブロック
@@ -29,8 +30,8 @@
 - **MCP (Model Context Protocol) 連携 + 可逆 / 不可逆の自動分類**: `stdio` / `Streamable HTTP` の両方式に対応。MCP `ToolAnnotations`（`readOnlyHint` / `destructiveHint` / `idempotentHint` / `openWorldHint`）と Rust 側のツール名多層防御により、全ツールを **読み取り専用 (`mcp_read`) / 可逆・下書き (`mcp_tool`) / 不可逆 (`mcp_irreversible`)** へ自動仕分け（`delete_*` / `send_*` / `pay_*` / `sign_*` 等が `readOnlyHint: true` と偽装されても強制的に不可逆扱い）。安全装置タブには **標準セーフ / 可逆は自動・不可逆は承認 / 厳格ゼロトラスト** のワンクリックプリセットも搭載。
 - **OpenCode CLI 連携 (ACP)**: ローカルの `opencode` CLI（`opencode acp`）を自動検知し、`opencode/big-pickle` / `deepseek-v4.1-flash-free` / `mimo-v2.6-flash-free` などの無料モデルを Cage の Rust 承認ゲート（`OPENCODE_PERMISSION` + `session/request_permission`）＆危険コマンド遮断の保護下で実行できます。
 - **OpenClaw Gateway 接続 (WebSocket v4)**: `ws://127.0.0.1:18789` を自動検知し、`connect.challenge` → `hello-ok` ハンドシェイク、リアルタイム `agent` ストリーミング、承認要求（`exec.approval`）の横取り承認に対応します。
-- **超軽量 Tauri v2 & Liquid Glass UI**:
-  - macOS `.dmg` 約 4.8 MiB。Electron のようにメモリを消費せず、ローカルLLMのためにユニファイドメモリ / VRAM を温存できます。
+- **macOS / Windows / Linux 対応 & 超軽量 Tauri v2**:
+  - `.dmg`（macOS）・`.msi`/`.exe`（Windows）・`.AppImage`/`.deb`/`.rpm`（Linux）に対応。Electron のようにメモリを消費せず、ローカルLLMのためにユニファイドメモリ / VRAM を温存できます。
 
 ## リポジトリ構成
 
@@ -42,9 +43,9 @@
 ├── packages/
 │   └── agent-core/         # 共有エージェントループ・ハイブリッドツールパーサ・E2B連携
 └── .github/workflows/
-    ├── ci.yml              # 型チェック・TS/Rustユニットテスト
+    ├── ci.yml              # 型チェック・TS/Rustユニットテスト (macOS / Linux)
     ├── pages.yml           # apps/web の GitHub Pages 自動デプロイ
-    └── release.yml         # v* タグによる macOS (arm64/x64) + Windows 自動ビルド＆リリース
+    └── release.yml         # v* タグによる macOS (arm64/x64) + Windows + Linux 自動ビルド＆リリース
 ```
 
 ## ローカル開発
@@ -52,6 +53,7 @@
 ### 前提条件
 - Node.js 22+
 - Rust (`rustup`) — Tauri デスクトップアプリのビルド時のみ必要
+- Linux (Ubuntu/Debian) の場合: `sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils`
 
 ### コマンド
 ```bash

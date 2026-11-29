@@ -49,6 +49,7 @@ export interface WebMessages {
   heroDescSuffix: string;
   downloadMac: string;
   downloadWin: string;
+  downloadLinux: string;
   tryInBrowser: string;
   demoHintLeft: string;
   demoHintRight: string;
@@ -121,6 +122,7 @@ export const WEB_MESSAGES: Record<Locale, WebMessages> = {
     heroDescSuffix: ' — open-source peace of mind for everyone.',
     downloadMac: 'Download for macOS (.dmg)',
     downloadWin: 'Windows (.msi / .exe)',
+    downloadLinux: 'Linux (.AppImage / .deb)',
     tryInBrowser: 'Try interactive demo',
     demoHintLeft: '↓ Click to test the Approval Gate, Traversal Block, and Isolated VM switch right here',
     demoHintRight: '~4.8 MiB installer · Rust + React',
@@ -149,7 +151,7 @@ export const WEB_MESSAGES: Record<Locale, WebMessages> = {
     vmModeTitle: 'Isolated VM Mode (Risky Tasks & Computer Use)',
     vmModeBullets: [
       'Spins up a disposable E2B Ubuntu desktop in seconds',
-      'Zero access to your host Mac or Windows filesystem',
+      'Zero access to your host macOS, Windows, or Linux filesystem',
       'Live embedded noVNC stream right inside the app',
       'One-click Human Takeover for logins or manual intervention',
     ],
@@ -207,6 +209,7 @@ export const WEB_MESSAGES: Record<Locale, WebMessages> = {
     heroDescSuffix: 'で、初心者でも安心して使えるオープンソースAIデスクトップクライアント。',
     downloadMac: 'macOS 版をダウンロード (.dmg)',
     downloadWin: 'Windows 版 (.msi / .exe)',
+    downloadLinux: 'Linux 版 (.AppImage / .deb)',
     tryInBrowser: 'ブラウザで体験する',
     demoHintLeft: '↓ 実際の「承認ゲート」「パストラバーサル遮断」「隔離VM切替」をその場でクリック体験できます',
     demoHintRight: 'インストーラー約4.8MB · Rust + React',
@@ -272,7 +275,7 @@ export const WEB_MESSAGES: Record<Locale, WebMessages> = {
       vmStreamActive: '[Isolated Stream Active] 1280×800 · Encrypted noVNC WebSocket',
       vmTakeoverHint: '→ 人間のマウス/キーボード入力が有効です（ログイン・CAPTCHA対応可）',
       vmWatchHint: '→ エージェントが自律操作中。いつでも「手動操作」で横取りできます',
-      vmIsolatedHost: 'ホストMac/Windowsから完全隔離',
+      vmIsolatedHost: 'ホストPC（macOS / Windows / Linux）から完全隔離',
       vmEphemeral: 'セッション終了時にVM破棄',
     },
   },
@@ -292,7 +295,8 @@ export const WEB_MESSAGES: Record<Locale, WebMessages> = {
     heroDescStrong2: '一键云端隔离桌面 VM',
     heroDescSuffix: '，让每个人都能安心使用开源自主智能体。',
     downloadMac: '下载 macOS 版 (.dmg)',
-    downloadWin: '下载 Windows 版 (.msi / .exe)',
+    downloadWin: 'Windows 版 (.msi / .exe)',
+    downloadLinux: 'Linux 版 (.AppImage / .deb)',
     tryInBrowser: '立即在线体验',
     demoHintLeft: '↓ 直接点击体验「人工审批网关」「路径穿越拦截」与「云端隔离 VM 切换」',
     demoHintRight: '安装包仅 ~4.8 MiB · Rust + React',
@@ -321,7 +325,7 @@ export const WEB_MESSAGES: Record<Locale, WebMessages> = {
     vmModeTitle: 'Isolated VM Mode（高风险任务 & Computer Use）',
     vmModeBullets: [
       '数秒内拉起一次性 E2B 云端 Ubuntu 桌面',
-      '与本机 Mac / Windows 文件系统完全物理隔离',
+      '与本机 macOS / Windows / Linux 文件系统完全物理隔离',
       '应用右侧直接嵌入 noVNC 实时桌面画面',
       '支持一键人工接管（Takeover）处理登录或验证码',
     ],

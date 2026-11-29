@@ -29,6 +29,7 @@ interface ReleaseInfo {
   htmlUrl: string;
   macArmUrl?: string;
   winUrl?: string;
+  linuxUrl?: string;
 }
 
 const DEFAULT_REPO = 'Latencius/cage';
@@ -79,11 +80,15 @@ export default function App() {
           assets.find((a) => a.name.endsWith('.dmg') && a.name.includes('aarch64')) ??
           assets.find((a) => a.name.endsWith('.dmg'));
         const win = assets.find((a) => a.name.endsWith('.msi') || a.name.endsWith('.exe'));
+        const linux =
+          assets.find((a) => a.name.endsWith('.AppImage')) ??
+          assets.find((a) => a.name.endsWith('.deb'));
         setRelease({
           tagName: data.tag_name,
           htmlUrl: data.html_url,
           macArmUrl: macArm?.browser_download_url,
           winUrl: win?.browser_download_url,
+          linuxUrl: linux?.browser_download_url,
         });
       })
       .catch(() => {
@@ -231,6 +236,15 @@ export default function App() {
           >
             <Download className="h-4 w-4 text-cyan-300" />
             {t.downloadWin}
+          </a>
+          <a
+            href={release?.linuxUrl ?? releasesUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="glass-tile flex items-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-white/12"
+          >
+            <Download className="h-4 w-4 text-emerald-300" />
+            {t.downloadLinux}
           </a>
           <a
             href="#demo"

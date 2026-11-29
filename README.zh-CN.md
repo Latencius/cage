@@ -18,6 +18,7 @@
 
 ## 核心特性
 
+- **下载即用的一键快速上手套件**：首次启动即可一键初始化含示例文件的隔离沙盒目录（`~/CageSandbox`），内置 30 秒离线演示、Ollama / LM Studio / OpenCode CLI 自动直连，以及预填接口与模型的 **OpenRouter (`:free`) / Google Gemini 免费额度 / Groq** 两步配置。
 - **零配置自动发现本地 LLM**：启动时自动扫描 `Ollama (:11434)`、`LM Studio (:1234)`、`llama.cpp (:8080)` 与 `vLLM (:8000)`，一键直连、零 API 费用、完全离线运行，同时也兼容任意 OpenAI 格式接口。
 - **Rust 强制执行的物理安全边界**：
   - 在 Rust 层对所有路径做规范化校验，彻底拦截 `..` 路径穿越与符号链接逃逸
@@ -29,8 +30,8 @@
 - **MCP (Model Context Protocol) 扩展 + 可逆 / 不可逆自动分级**：支持 `stdio` 与 `Streamable HTTP` MCP 服务器。自动解析 MCP `ToolAnnotations`（`readOnlyHint` / `destructiveHint` / `idempotentHint` / `openWorldHint`）并结合 Rust 名称防护，将外部工具分为 **只读 (`mcp_read`) / 可逆草稿 (`mcp_tool`) / 不可逆 (`mcp_irreversible`)** 三级（即使不受信任的服务器将 `delete_*` / `send_*` / `pay_*` / `sign_*` 伪装为 `readOnlyHint: true` 也会强制拦截），安全面板支持一键切换 **默认安全 / 可逆自动·不可逆审批 / 严格零信任** 预设。
 - **OpenCode CLI 集成 (ACP)**：自动检测本地 `opencode` CLI（`opencode acp`），在 Cage 的 Rust 审批网关（`OPENCODE_PERMISSION` + `session/request_permission`）与危险命令拦截保护下直接运行免费模型（`opencode/big-pickle`、`deepseek-v4.1-flash-free`、`mimo-v2.6-flash-free` 等）。
 - **OpenClaw Gateway 连接 (WebSocket v4)**：支持探测 `ws://127.0.0.1:18789`、`connect.challenge` → `hello-ok` 握手、实时事件流与人工审批拦截。
-- **超轻量 Tauri v2 与毛玻璃 UI**：
-  - macOS `.dmg` 仅约 4.8 MiB，不占用宝贵的统一内存与显存，为本地模型留出充足空间。
+- **跨平台支持（macOS / Windows / Linux）与超轻量 Tauri v2**：
+  - 提供 `.dmg`（macOS）、`.msi`/`.exe`（Windows）与 `.AppImage`/`.deb`/`.rpm`（Linux）安装包，不占用宝贵的统一内存与显存，为本地模型留出充足空间。
 
 ## 仓库结构
 
@@ -42,9 +43,9 @@
 ├── packages/
 │   └── agent-core/         # 共享智能体执行引擎、混合工具解析器与 E2B 控制层
 └── .github/workflows/
-    ├── ci.yml              # TypeScript 类型检查、单元测试与 Rust 安全测试
+    ├── ci.yml              # TypeScript 类型检查、单元测试与 Rust 安全测试 (macOS / Linux)
     ├── pages.yml           # 自动部署多语言官网至 GitHub Pages
-    └── release.yml         # 推送 v* 标签自动构建 macOS (arm64/x64) 与 Windows 安装包
+    └── release.yml         # 推送 v* 标签自动构建 macOS (arm64/x64)、Windows 与 Linux 安装包
 ```
 
 ## 本地开发

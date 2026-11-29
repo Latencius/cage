@@ -15,7 +15,7 @@ use security::{ApprovalChallenge, ApprovalGrant, AuditEntry, SecurityPolicy, Too
 use serde_json::Value;
 use state::AppState;
 use tauri::{AppHandle, State};
-use tools::{run_local_tool, ToolExecResult};
+use tools::{init_starter_sandbox, run_local_tool, StarterWorkspaceResult, ToolExecResult};
 
 #[tauri::command]
 fn get_security_policy(state: State<'_, AppState>) -> Result<SecurityPolicy, String> {
@@ -38,6 +38,11 @@ fn update_security_policy(
         .map_err(|_| "Policy lock poisoned".to_string())?;
     *guard = policy.clone();
     Ok(policy)
+}
+
+#[tauri::command]
+fn init_starter_workspace(state: State<'_, AppState>) -> Result<StarterWorkspaceResult, String> {
+    init_starter_sandbox(&state)
 }
 
 #[tauri::command]
@@ -264,6 +269,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_security_policy,
             update_security_policy,
+            init_starter_workspace,
             get_audit_log,
             clear_audit_log,
             scan_local_llms,

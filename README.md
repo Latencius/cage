@@ -24,6 +24,7 @@
 
 ## Key Features
 
+- **1-Click Quick Start Starter Packs**: Launch right after downloading with 1-click isolated `~/CageSandbox` initialization (seeded with sample files), 1-click auto-connect to detected Ollama / LM Studio / OpenCode CLI, or 2-click pre-filled **OpenRouter (`:free`)**, **Google Gemini (Free Tier)**, and **Groq** presets.
 - **Glassmorphic Mission Control**: Real-time transparent timeline showing thoughts, tool invocations, approval gates, and outputs.
 - **MCP (Model Context Protocol) + Reversibility Auto-Classification**: Connect `stdio` or `Streamable HTTP` MCP servers. Cage parses MCP `ToolAnnotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) plus a Rust defense-in-depth name guard to auto-sort every tool into **Read-Only (`mcp_read`)**, **Reversible / Draft (`mcp_tool`)**, or **Irreversible (`mcp_irreversible`)** — even if an untrusted server falsely sets `readOnlyHint: true` on `delete_*` / `send_*` / `pay_*` / `sign_*`.
 - **OpenCode CLI (ACP) Support**: Auto-detects your local `opencode` CLI (`opencode acp`) to run OpenCode's built-in free models (`opencode/big-pickle`, `opencode/deepseek-v4.1-flash-free`, `opencode/mimo-v2.6-flash-free`, etc.) while enforcing Cage's Rust Approval Gate (`OPENCODE_PERMISSION` + `session/request_permission`) and catastrophic shell blocking.
@@ -31,7 +32,7 @@
 - **Human-in-the-Loop Approval Firewall**: 9-category Rust-enforced permission matrix (`Auto Allow` / `Require Approval` / `Deny`) with **Read-Only / Reversible / Irreversible** badges and one-click presets (**Default Safe**, **Reversible Auto**, **Strict Zero-Trust**).
 - **Small Local LLM Friendly**: Hybrid tool-call parser supporting both native OpenAI `tool_calls` and fenced JSON fallback for 8B–32B local models.
 - **Offline Demo Sandbox Built-In**: Try the approval gate and timeline workflow right away even before installing Ollama or adding API keys.
-- **Tiny Footprint**: ~4.8 MiB macOS `.dmg` installer and minimal RAM overhead so your unified memory / VRAM stays free for local LLMs.
+- **Cross-Platform & Tiny Footprint**: Native **macOS** (`.dmg`), **Windows** (`.msi` / `.exe`), and **Linux** (`.AppImage` / `.deb` / `.rpm`) builds (~5 MiB installer) with minimal RAM overhead so your unified memory / VRAM stays free for local LLMs.
 
 ## Repository Layout
 
@@ -43,9 +44,9 @@
 ├── packages/
 │   └── agent-core/         # Shared agent loop, hybrid tool parser, E2B Desktop controller
 └── .github/workflows/
-    ├── ci.yml              # TypeScript typecheck, unit tests, Rust security boundary tests
+    ├── ci.yml              # TypeScript typecheck, unit tests, Rust security boundary tests (macOS & Linux)
     ├── pages.yml           # Automatic GitHub Pages deployment for apps/web
-    └── release.yml         # Automatic macOS (arm64/x64) & Windows builds on v* tags
+    └── release.yml         # Automatic macOS (arm64/x64), Windows & Linux builds on v* tags
 ```
 
 ## Quick Start (Local Development)
@@ -53,6 +54,7 @@
 ### Prerequisites
 - Node.js 22+
 - Rust (`rustup`) — required only when building the Tauri desktop app
+- On Linux (Ubuntu/Debian): `sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils`
 
 ### Commands
 ```bash

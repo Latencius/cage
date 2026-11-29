@@ -20,6 +20,7 @@ import {
   CheckCircle2,
   Cloud,
   Cpu,
+  ExternalLink,
   KeyRound,
   Link2,
   Plug,
@@ -36,6 +37,12 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { DesktopMessages } from '../i18n';
+import {
+  CLOUD_PROVIDER_PRESETS,
+  getCloudPresetById,
+  type CloudPresetId,
+} from '../lib/quickstart-presets';
+import { openExternalUrl } from '../lib/tauri-bridge';
 
 interface SetupWizardProps {
   endpoints: LocalLlmEndpoint[];
@@ -172,9 +179,25 @@ export function SetupWizard({
   onDone,
   t,
 }: SetupWizardProps) {
-  const [customUrl, setCustomUrl] = useState(llm.baseUrl || 'https://api.openai.com/v1');
+  const [customProviderName, setCustomProviderName] = useState(
+    llm.demoMode ? 'OpenAI-Compatible' : llm.providerName || 'OpenAI-Compatible',
+  );
+  const [customUrl, setCustomUrl] = useState(llm.baseUrl || 'https://openrouter.ai/api/v1');
   const [customKey, setCustomKey] = useState(llm.apiKey || '');
-  const [customModel, setCustomModel] = useState(llm.model || 'gpt-4o-mini');
+  const [customModel, setCustomModel] = useState(
+    llm.demoMode ? 'openrouter/free' : llm.model || 'openrouter/free',
+  );
+  const [selectedCloudPresetId, setSelectedCloudPresetId] = useState<CloudPresetId | null>(
+    () => CLOUD_PROVIDER_PRESETS.find((p) => p.baseUrl === llm.baseUrl)?.id ?? 'openrouter-free',
+  );
+
+  const selectCloudPreset = (presetId: CloudPresetId) => {
+    const preset = getCloudPresetById(presetId);
+    setSelectedCloudPresetId(presetId);
+    setCustomProviderName(preset.providerName);
+    setCustomUrl(preset.baseUrl);
+    setCustomModel(preset.defaultModel);
+  };
 
   const [mcpName, setMcpName] = useState('');
   const [mcpTransport, setMcpTransport] = useState<McpTransport>('stdio');
@@ -194,7 +217,7 @@ export function SetupWizard({
 
   const applyCustom = () => {
     onChangeLlm({
-      providerName: 'OpenAI-Compatible',
+      providerName: customProviderName || 'OpenAI-Compatible',
       baseUrl: customUrl.trim(),
       apiKey: customKey.trim(),
       model: customModel.trim() || 'gpt-4o-mini',
@@ -881,13 +904,46 @@ export function SetupWizard({
             {t.customTitle}
           </h3>
           <p className="mt-1 text-xs text-slate-300/75">{t.customDesc}</p>
-          <div className="mt-4 space-y-3">
+
+          {/* 1-Click Cloud Provider Presets */}
+          <div className="mt-3">
+            <span className="block text-[10.5px] text-slate-400">{t.customPresetsLabel}</span>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {CLOUD_PROVIDER_PRESETS.map((preset) => {
+                const active = selectedCloudPresetId === preset.id && customUrl === preset.baseUrl;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => selectCloudPreset(preset.id)}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                      active
+                        ? 'bg-cyan-400/25 text-cyan-100 ring-1 ring-cyan-300/50'
+                        : 'border border-white/10 bg-white/6 text-slate-300 hover:bg-white/15 hover:text-white'
+                    }`}
+                  >
+                    <span>{preset.label}</span>
+                    {preset.isFreeTier && (
+                      <span className="rounded bg-emerald-400/25 px-1 py-px text-[9px] font-bold text-emerald-200">
+                        FREE
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="mt-3.5 space-y-3">
             <div>
               <label className="mb-1 block text-[11px] text-slate-300">Base URL</label>
               <input
                 value={customUrl}
-                onChange={(e) => setCustomUrl(e.target.value)}
-                placeholder="https://api.openai.com/v1"
+                onChange={(e) => {
+                  setCustomUrl(e.target.value);
+                  setCustomProviderName('OpenAI-Compatible');
+                }}
+                placeholder="https://openrouter.ai/api/v1"
                 className="glass-input w-full rounded-xl px-3 py-2 font-mono text-xs text-white"
               />
             </div>
@@ -896,17 +952,52 @@ export function SetupWizard({
               <input
                 value={customModel}
                 onChange={(e) => setCustomModel(e.target.value)}
-                placeholder="gpt-4o-mini / qwen2.5-coder:14b"
+                placeholder="openrouter/free / gemini-2.5-flash"
                 className="glass-input w-full rounded-xl px-3 py-2 font-mono text-xs text-white"
               />
+              {selectedCloudPresetId && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                  <span className="text-[10px] text-slate-400">{t.customModelsLabel}</span>
+                  {getCloudPresetById(selectedCloudPresetId).suggestedModels.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setCustomModel(m)}
+                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] transition ${
+                        customModel === m
+                          ? 'bg-sky-400/30 text-sky-100 ring-1 ring-sky-300/40'
+                          : 'bg-white/8 text-slate-300 hover:bg-white/15'
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             <div>
-              <label className="mb-1 block text-[11px] text-slate-300">{t.apiKeyLabel}</label>
+              <div className="mb-1 flex items-center justify-between">
+                <label className="text-[11px] text-slate-300">{t.apiKeyLabel}</label>
+                {selectedCloudPresetId && (
+                  <button
+                    type="button"
+                    onClick={() => openExternalUrl(getCloudPresetById(selectedCloudPresetId).keyUrl)}
+                    className="inline-flex items-center gap-1 text-[10.5px] font-medium text-cyan-200 hover:underline"
+                  >
+                    {t.customGetKey}
+                    <ExternalLink className="h-2.5 w-2.5" />
+                  </button>
+                )}
+              </div>
               <input
                 type="password"
                 value={customKey}
                 onChange={(e) => setCustomKey(e.target.value)}
-                placeholder="sk-..."
+                placeholder={
+                  selectedCloudPresetId
+                    ? getCloudPresetById(selectedCloudPresetId).keyPlaceholder
+                    : 'sk-...'
+                }
                 className="glass-input w-full rounded-xl px-3 py-2 font-mono text-xs text-white"
               />
             </div>

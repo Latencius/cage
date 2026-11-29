@@ -18,13 +18,23 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run test:core
+      - run: npm test --workspace=@cage/desktop
       - run: npm run build:desktop:ui
       - run: npm run build:web
 
   rust-tests:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Install Linux system dependencies (WebKitGTK 4.1)
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
       - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
         with:
